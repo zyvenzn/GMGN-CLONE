@@ -69,7 +69,7 @@ function nextSeed() {
 export const GRAD_CAP = 69000;
 export const stageOf = (t) => (t.mc >= GRAD_CAP ? 'done' : t.mc >= 24000 ? 'soon' : 'new');
 
-function makeToken({ mc, age, held } = {}) {
+export function makeToken({ mc, age, held } = {}) {
   const [sym, name, emoji] = held ? [held.sym, held.name, held.emoji] : nextSeed();
   const now = Date.now();
   const t = {
@@ -205,7 +205,7 @@ export function sell(t, pct, opts = {}) {
 export function addOrder(o) { S.orders.unshift({ id: rb58(8), at: Date.now(), ...o }); save(); emit('portfolio'); }
 export function cancelOrder(id) { S.orders = S.orders.filter((o) => o.id !== id); save(); emit('portfolio'); }
 
-function processAutomation() {
+export function processAutomation() {
   // TP / SL
   for (const p of holdings()) {
     const t = M.tokens.get(p.id); if (!t) continue; p.lastMc = t.mc;
