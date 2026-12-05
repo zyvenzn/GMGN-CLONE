@@ -1,9 +1,10 @@
 // main.js — shell, router, bottom nav, theming
 import { S, save, start, on, M } from './core.js';
-import { $, h, ico, toast, usd } from './ui.js';
+import { $, h, ico, toast, usd, stagger } from './ui.js';
 import * as feed from './pages/feed.js';
 import * as account from './pages/account.js';
 import * as token from './pages/token.js';
+import * as wallet from './pages/wallet.js';
 
 export const TABS = [
   { k: 'temukan', l: 'Temukan', i: 'compass' }, { k: 'parit', l: 'Parit', i: 'cup' }, { k: 'lacak', l: 'Lacak', i: 'diamond' }, { k: 'trader', l: 'Trader', i: 'grid' }, { k: 'you', l: 'You', i: 'orb' },
@@ -33,7 +34,7 @@ function mount(mod, params, anim) {
   const res = mod(params) || {}; const el = res.el; el.classList.add('page', anim);
   $('#app').insertBefore(el, $('#nav'));
   if (old) { old.remove(); }
-  view.el = el; view.destroy = res.destroy || null;
+  view.el = el; view.destroy = res.destroy || null; stagger(el);
 }
 function route() {
   const [a = 'temukan', b, c] = location.hash.replace(/^#\/?/, '').split('/');
@@ -46,11 +47,16 @@ function route() {
   else if (a === 'parit') mount(feed.trenches, P, anim);
   else if (a === 'lacak') mount(feed.track, P, anim);
   else if (a === 'trader') mount(feed.trader, P, anim);
-  else if (a === 'you') mount(account.profile, P, anim);
+  else if (a === 'you') mount(wallet.profile, P, anim);
   else if (a === 'token') mount(token.page, { id: b }, anim);
   else if (a === 'settings') mount(account.settings, P, anim);
   else if (a === 'rewards') mount(account.rewards, P, anim);
-  else if (a === 'withdraw') mount(account.withdraw, P, anim);
+  else if (a === 'copytrade') mount(() => feed.copyForm(P), P, anim);
+  else if (a === 'copyhist') mount(feed.copyHist, P, anim);
+  else if (a === 'updates') mount(account.updates, P, anim);
+  else if (a === 'swap') mount(wallet.swap, P, anim);
+  else if (a === 'gift') mount(wallet.gift, P, anim);
+  else if (a === 'withdraw') mount(wallet.withdraw, P, anim);
   else location.hash = '#/temukan';
 }
 

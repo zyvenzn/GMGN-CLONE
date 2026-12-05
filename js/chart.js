@@ -11,7 +11,7 @@ export const SUBS = ['VOL', 'MACD', 'KDJ', 'RSI', 'StochRsi', 'TRIX', 'OBV', 'WR
 
 export class Chart {
   constructor(canvas) {
-    this.c = canvas; this.ctx = canvas.getContext('2d'); this.candles = []; this.opts = { overlays: ['EMA'], sub: 'VOL' }; this.view = { n: 60, off: 0 }; this.cross = null; this.marks = []; this.ath = 0;
+    this.c = canvas; this.ctx = canvas.getContext('2d'); this.candles = []; this.opts = { overlays: ['EMA'], sub: 'VOL' }; this.view = { n: 60, off: 0 }; this.cross = null; this.marks = []; this.ath = 0; this.reveal = 0; this.revealed = false;
     const pt = (e) => { const r = canvas.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     let drag = null, long = null;
     canvas.addEventListener('pointerdown', (e) => { canvas.setPointerCapture(e.pointerId); const p = pt(e); drag = { x: p.x, off: this.view.off, moved: false }; long = setTimeout(() => { if (drag && !drag.moved) { this.cross = p; drag.cross = true; this.draw(); } }, 280); });
@@ -26,7 +26,7 @@ export class Chart {
     new ResizeObserver(() => this.draw()).observe(canvas);
   }
   cw() { return (this.c.clientWidth - 54) / this.view.n; }
-  set(candles, opts, marks, ath) { this.candles = candles; Object.assign(this.opts, opts || {}); this.marks = marks || []; this.ath = ath || 0; this.draw(); }
+  set(candles, opts, marks, ath) { if (!this.revealed && candles.length > 3) { this.revealed = true; if (matchMedia('(prefers-reduced-motion: reduce)').matches) this.reveal = 1; else { const t0 = performance.now(), run = (t) => { this.reveal = Math.min(1, (t - t0) / 650); this.draw(); if (this.reveal < 1) requestAnimationFrame(run); }; requestAnimationFrame(run); } } this.candles = candles; Object.assign(this.opts, opts || {}); this.marks = marks || []; this.ath = ath || 0; this.draw(); }
   draw() {
     const cv = this.c, W = cv.clientWidth, H = cv.clientHeight; if (!W || !H) return;
     const dpr = window.devicePixelRatio || 1; if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
@@ -56,13 +56,15 @@ export class Chart {
     // boll fill/lines
     const lineOf = (arr, col, w = 1.1) => { g.strokeStyle = col; g.lineWidth = w; g.beginPath(); let s = false; arr.slice(start, end).forEach((v, i) => { if (v == null) return; const x = X(i), y = Y(v); if (!s) { g.moveTo(x, y); s = true; } else g.lineTo(x, y); }); g.stroke(); };
     if (boll) { lineOf(boll.m, '#f5c542'); lineOf(boll.u, '#c77dff'); lineOf(boll.l, '#4aa8ff'); }
-    // candles
+    // candles (left-to-right reveal on first paint)
+    g.save(); if (this.reveal < 1) { g.beginPath(); g.rect(0, 0, (W - 54) * (1 - Math.pow(1 - this.reveal, 3)), H); g.clip(); }
     vis.forEach((c, i) => {
       const up = c.c >= c.o, col = up ? UP : DN, x = X(i), bw = Math.max(1, cw * 0.66);
       g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 1; g.beginPath(); g.moveTo(x, Y(c.h)); g.lineTo(x, Y(c.l)); g.stroke();
       const y1 = Y(Math.max(c.o, c.c)), y2 = Y(Math.min(c.o, c.c)); g.fillRect(x - bw / 2, y1, bw, Math.max(1, y2 - y1));
     });
     lines.forEach((l) => lineOf(l.d, l.col));
+    g.restore();
     if (sar) { sar.slice(start, end).forEach((v, i) => { g.fillStyle = '#4be37f'; g.beginPath(); g.arc(X(i), Y(v), 1.6, 0, 7); g.fill(); }); }
     // ATH + high/low labels
     const hiC = vis.reduce((m, c, i) => (c.h > vis[m].h ? i : m), 0), loC = vis.reduce((m, c, i) => (c.l < vis[m].l ? i : m), 0);

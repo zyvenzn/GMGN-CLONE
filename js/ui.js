@@ -129,3 +129,29 @@ export function flash(el, dir) {
   if (!el || !dir) return; el.classList.remove('fu', 'fd'); void el.offsetWidth; el.classList.add(dir > 0 ? 'fu' : 'fd');
 }
 export function copy(text) { try { navigator.clipboard.writeText(text); } catch (e) { /* ignore */ } toast('Tersalin'); }
+
+// ---------- motion helpers ----------
+const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+/** staggered entrance for the main blocks of a freshly mounted page */
+export function stagger(root, sel = '.scroll > *, .list > *', max = 14) {
+  if (reduce()) return;
+  $$(sel, root).slice(0, max).forEach((el, i) => { el.style.setProperty('--i', i); el.classList.add('rise'); el.addEventListener('animationend', () => el.classList.remove('rise'), { once: true }); });
+}
+const lastVals = new Map();
+/** count-up/down a number between renders; `key` identifies the value across re-renders */
+export function rollNumber(el, key, value, fmt = (v) => v.toFixed(2)) {
+  const from = lastVals.has(key) ? lastVals.get(key) : value; lastVals.set(key, value);
+  if (reduce() || from === value || !el) { if (el) el.textContent = fmt(value); return; }
+  const t0 = performance.now(), D = 450;
+  const step = (t) => { const k = Math.min(1, (t - t0) / D), e = 1 - Math.pow(1 - k, 3); if (!el.isConnected) return; el.textContent = fmt(from + (value - from) * e); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+/** run `fn` after a short "pending" state on a button (spinner), then flash ok/err */
+export function withPending(btn, fn, ms = 380) {
+  if (!btn || btn.classList.contains('busy')) return;
+  btn.classList.add('busy');
+  setTimeout(() => {
+    btn.classList.remove('busy'); const ok = fn(); if (!btn.isConnected) return;
+    const k = ok === false ? 'shake' : 'okflash'; btn.classList.remove('shake', 'okflash'); void btn.offsetWidth; btn.classList.add(k); setTimeout(() => btn.classList.remove(k), 600);
+  }, reduce() ? 0 : ms);
+}

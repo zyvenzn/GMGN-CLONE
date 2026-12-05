@@ -248,6 +248,8 @@ export function start() {
       old.slice(0, M.tokens.size - 62).forEach((t) => M.tokens.delete(t.id));
     }
     processAutomation();
+    if (M.tickN % 4 === 0) { const h = (S.eqHist ||= []); h.push([Date.now(), equitySol() * M.solUsd]); if (h.length > 900) h.splice(0, h.length - 900); }
+    if (M.tickN % 20 === 0) save();
     emit('tick', M.tickN);
   }, 1000);
 }

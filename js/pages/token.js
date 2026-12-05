@@ -1,7 +1,7 @@
 // token.js — token detail: chart, indicators, trading panel, info sheets
 import { S, M, save, on, candles, buy, sell, addOrder, cancelOrder, liqUsd, ageSec, change, priceUsd, short, fakeHolders, fakeTrades, fakeTraders, posValueSol, pnlSol, curPreset, curSellPreset, feesOf, rb58, rnd } from '../core.js';
 import { Chart, OVERLAYS, SUBS } from '../chart.js';
-import { $, $$, h, ico, usd, num, pct, price, sol, ageStr, cls, avatar, sheet, pickSheet, tabs, toast, empty, flash, esc, copy } from '../ui.js';
+import { $, $$, h, ico, usd, num, pct, price, sol, ageStr, cls, avatar, sheet, pickSheet, tabs, toast, empty, flash, esc, copy, withPending, rollNumber, toggle, bindToggles } from '../ui.js';
 import { back } from '../main.js';
 import { openDeposit } from './feed.js';
 
@@ -21,7 +21,7 @@ export function page({ id }) {
         <div><div class="badges"><button id="info2" class="bpill"><span class="o">${ico('pin', 12)}</span><span class="w">${ico('warn', 12)}</span>${ico('globe', 12)}${ico('search', 12)}${ico('menu', 12)}</button><button id="info" class="shield">${ico('check', 12)}${ico('check', 12)}${ico('check', 12)}${ico('check', 12)}</button></div><div class="lb ath">ATH <b id="ath"></b> ⇆</div><i class="athbar"><b id="athb"></b></i></div></div>
       <div class="infos"><div><small>Informasi Kolam</small><b id="i-liq"></b></div><div><small>Total biaya</small><b id="i-fee"></b></div><div><small>Total Tax</small><b id="i-tax"></b></div><div><small>10 Teratas</small><b class="up" id="i-top"></b></div></div>
       <div class="cbar" id="tf"></div>
-      <div class="chart"><canvas id="cv"></canvas></div>
+      <div class="chart"><canvas id="cv"></canvas><div class="skl" id="skl"></div></div>
       <div class="ind" id="ind"></div>
       <div id="pos"></div>
       <div class="mini-tabs" id="mt"></div>
@@ -72,7 +72,7 @@ export function page({ id }) {
   const drawTab = () => {
     const c = $('#tc', el);
     if (tab === 'holders') c.innerHTML = `<table class="tbl"><tr><th>Alamat</th><th>%</th><th>Jumlah</th><th>PnL</th></tr>${holders.map((x) => `<tr><td>${short(x.addr, 4, 4)} ${x.tag ? `<span class="tag b">${x.tag}</span>` : ''}</td><td>${x.pct.toFixed(2)}%</td><td>${num(x.amt, 1)}</td><td class="${cls(x.pnl)}">${pct(x.pnl, 0)}</td></tr>`).join('')}</table>`;
-    else if (tab === 'act') c.innerHTML = `<table class="tbl"><tr><th>Waktu</th><th>Tipe</th><th>USD</th><th>Dompet</th></tr>${[...S.trades.filter((x) => x.tid === t.id).map((x) => ({ me: 1, at: x.at, side: x.side, usd: x.usd, addr: 'Anda' })), ...feedT].sort((a, b) => b.at - a.at).slice(0, 30).map((x) => `<tr ${x.me ? 'style="background:var(--s1)"' : ''}><td>${ageStr((Date.now() - x.at) / 1000)}</td><td class="${x.side === 'buy' ? 'up' : 'dn'}">${x.side === 'buy' ? 'Beli' : 'Jual'}</td><td>${usd(x.usd)}</td><td>${x.me ? '<b>Anda</b>' : short(x.addr)}</td></tr>`).join('')}</table>`;
+    else if (tab === 'act') { drawAct(c); }
     else if (tab === 'traders') c.innerHTML = `<table class="tbl"><tr><th>Trader</th><th>Beli</th><th>Jual</th><th>PnL</th></tr>${traders.map((x) => `<tr><td>${x.name}</td><td>${usd(x.vol * 0.4)}</td><td>${usd(x.vol * 0.25)}</td><td class="up">+${usd(x.pnl7 * 40)}</td></tr>`).join('')}</table>`;
     else if (tab === 'orders') { const o = S.orders.filter((x) => x.tid === t.id); c.innerHTML = o.length ? `<div class="list">${o.map((x) => `<div class="hrow"><div class="grow"><b class="${x.side === 'buy' ? 'up' : 'dn'}">${x.side === 'buy' ? 'Beli' : 'Jual'} ${x.side === 'buy' ? x.amount + ' SOL' : x.amount + '%'}</b><small>Saat MC ${x.cond} ${usd(x.mc)}</small></div><button class="btn ghost sm" data-co="${x.id}">Batalkan</button></div>`).join('')}</div>` : empty('Belum ada pesanan limit'); $$('[data-co]', c).forEach((b) => (b.onclick = () => { cancelOrder(b.dataset.co); drawTab(); toast('Order dibatalkan'); })); }
     else if (tab === 'mine') { const p = S.positions[t.id]; c.innerHTML = p && p.qty > 0 ? `<div style="padding:14px"><div class="stat"><span>Saldo token</span><b>${num(p.qty, 2)} ${t.sym}</b></div><div class="stat"><span>Nilai</span><b>${sol(posValueSol(p), 4)} SOL (${usd(posValueSol(p) * M.solUsd)})</b></div><div class="stat"><span>Total diinvestasikan</span><b>${sol(p.invested, 4)} SOL</b></div><div class="stat"><span>Terjual</span><b>${sol(p.sold, 4)} SOL</b></div><div class="stat"><span>PnL</span><b class="${cls(pnlSol(p))}">${pnlSol(p) >= 0 ? '+' : ''}${sol(pnlSol(p), 4)} SOL</b></div><div class="stat"><span>Rata-rata MC beli</span><b>${usd(p.avgMc)}</b></div>${p.tpsl ? `<div class="stat"><span>TP/SL aktif</span><b>${p.tpsl.map((r) => `${r.at > 0 ? '+' : ''}${r.at}% → ${r.sell}%${r.done ? ' ✓' : ''}`).join(' · ')}</b></div>` : ''}</div>` : empty('Anda belum memiliki token ini'); }
@@ -80,6 +80,50 @@ export function page({ id }) {
     else if (tab === 'liq') c.innerHTML = `<div style="padding:14px"><div class="kvg"><div><small>Semua Pool</small>${usd(liqUsd(t))}</div><div><small>Jumlah Pool</small>1</div><div><small>Pelacak LP</small>${t.holders % 5}</div><div><small>Terkunci</small>${t.mc > 69000 ? '100%' : 'Kurva'}</div></div><div class="alert">Likuiditas berasal dari kurva bonding (simulasi). Harga bergerak sesuai arus beli/jual.</div></div>`;
     else c.innerHTML = `<div style="padding:6px 14px">${[['Total likuiditas', usd(liqUsd(t))], ['Kapitalisasi pasar', usd(t.mc)], ['Pemegang', t.holders], ['Total pasokan', '1.00B'], ['Pencipta', short(t.dev)], ['Platform', t.platform], ['Token Created At', new Date(t.created).toLocaleString('id-ID')], ['Kolam Dibuat', new Date(t.created + 4000).toLocaleString('id-ID')]].map(([a, b]) => `<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('')}</div>`;
   };
+
+  // ----- activity tab (filters, tags, bot filter) -----
+  const TAGS = { kol: ['K', '#ffb020'], track: ['T', '#4aa8ff'], note: ['N', '#a98bff'], creator: ['C', '#ff7a3d'], smart: ['S', '#4be37f'], fomo: ['F', '#ff5a82'], big: ['B', '#ffd23d'], fresh: ['D', '#6ee7b7'], sniper: ['X', '#ff8fa3'], top: ['P', '#9bff5e'], rug: ['R', '#ff4d4d'], bundler: ['U', '#7aa2ff'] };
+  const TAG_LABEL = { kol: 'KOL', track: 'Tracking', note: 'Catatan', creator: 'Pencipta', smart: 'Uang Pintar', fomo: 'FOMO', big: 'Besar', fresh: 'Dompet Segar', sniper: 'Sniper', top: 'Pemegang Teratas', rug: 'Rug Pull', bundler: 'Bundler' };
+  const deco = (x) => ({ ...x, kind: Math.random() < 0.06 ? (Math.random() < 0.5 ? 'add' : 'remove') : x.side, tags: Object.keys(TAGS).filter(() => Math.random() < 0.1), bot: Math.random() < 0.16 });
+  feedT = feedT.map(deco);
+  const af = { chip: 'all', type: 'all', min: null, max: null, trader: '', mine: false, bot: false }; if (!st.shownTags) st.shownTags = Object.fromEntries(Object.keys(TAGS).map((k) => [k, true]));
+  const actList = () => {
+    const mine = S.trades.filter((x) => x.tid === t.id).map((x) => ({ me: 1, at: x.at, side: x.side, kind: x.side, usd: x.usd, addr: 'Anda', mc: x.mc, qty: x.qty, tags: [] }));
+    let rows = [...mine, ...feedT].sort((a, b) => b.at - a.at);
+    if (af.chip !== 'all') rows = rows.filter((x) => (af.chip === 'gmgn' ? x.tags.length : x.tags.includes(af.chip)));
+    if (af.type !== 'all') rows = rows.filter((x) => (af.type === 'latest' ? Date.now() - x.at < 60000 : x.kind === af.type));
+    if (af.min != null) rows = rows.filter((x) => x.usd >= af.min); if (af.max != null) rows = rows.filter((x) => x.usd <= af.max);
+    if (af.trader) rows = rows.filter((x) => x.addr.toLowerCase().includes(af.trader.toLowerCase())); if (af.mine) rows = rows.filter((x) => x.me); if (af.bot) rows = rows.filter((x) => !x.bot);
+    return rows.slice(0, 40);
+  };
+  const KIND = { buy: ['Beli', 'up'], sell: ['Jual', 'dn'], add: ['Tambah', 'up'], remove: ['Hapus', 'dn'] };
+  function drawAct(c) {
+    const chips = [['gmgn', 'GMGN'], ['all', 'Semua'], ['kol', 'KOL'], ['track', 'Tracking'], ['note', 'Catatan'], ['creator', 'Pencipta'], ['smart', 'Uang Pintar']];
+    const rows = actList();
+    c.innerHTML = `<div class="filt"><div class="chips">${chips.map(([k, l]) => `<button class="chip ${af.chip === k ? 'on' : ''}" data-ch="${k}">${l}</button>`).join('')}</div><button class="iconbtn" id="tn" aria-label="Tampilkan">${ico('gear', 18)}</button></div>
+    <div class="filt" style="padding-top:0"><label class="chk ${af.bot ? 'on' : ''}" id="fb" style="padding:0"><i>${ico('check', 12)}</i>Filter Bot</label><span class="sp" style="flex:1"></span><button class="iconbtn" id="fl" aria-label="Filter">${ico('filter', 18)}</button></div>
+    <div class="actrow" style="border:0;color:var(--tx3);font-size:11.5px"><span>Tipe / Total / Usia</span><span>Jumlah / MC</span><span class="r">Trader</span></div>
+    ${rows.length ? rows.map((x) => { const [kl, kc] = KIND[x.kind]; return `<div class="actrow" ${x.me ? 'style="background:var(--s1)"' : ''}><div><b class="${kc}">${kl}</b> <b>${usd(x.usd)}</b><small>${ageStr((Date.now() - x.at) / 1000)}</small></div><div>${num(x.qty || x.usd / (priceUsd(t) || 1e-9), 2)}<small>${usd(x.mc || t.mc)}</small></div><div class="r">${x.me ? '<b>Anda</b>' : short(x.addr, 4, 4)}<br><span class="bdg">${(x.tags || []).filter((k) => st.shownTags[k]).map((k) => `<i style="color:${TAGS[k][1]}">${TAGS[k][0]}</i>`).join('')}</span></div></div>`; }).join('') : empty()}<div class="mut" style="text-align:center;padding:14px;font-size:12px">Akhir Halaman</div>`;
+    $$('[data-ch]', c).forEach((b) => (b.onclick = () => { af.chip = b.dataset.ch; drawAct(c); }));
+    $('#fb', c).onclick = () => { af.bot = !af.bot; drawAct(c); }; $('#fl', c).onclick = () => actFilter(c); $('#tn', c).onclick = () => showSheet(c);
+  }
+  function actFilter(c) {
+    const f = { ...af };
+    const s = sheet({ title: 'Filter', tall: true, body: `<label class="lbl">Tipe</label><div class="grid3">${[['all', 'Semua'], ['buy', 'Beli'], ['sell', 'Jual'], ['add', 'Tambah'], ['remove', 'Hapus'], ['latest', 'Token Terbaru']].map(([k, l]) => `<button class="opt ${f.type === k ? 'on' : ''}" data-ty="${k}">${l}</button>`).join('')}</div>
+    <label class="lbl">Total Jumlah ($)</label><div class="grid3">${[500, 1000, 5000].map((v) => `<button class="opt ${f.min === v ? 'on' : ''}" data-mn="${v}">&gt; ${v}</button>`).join('')}</div><div class="range" style="margin-top:10px"><div class="field"><input id="mn" type="number" placeholder="min" value="${f.min ?? ''}"><em>K</em></div>ke<div class="field"><input id="mx" type="number" placeholder="max" value="${f.max ?? ''}"><em>K</em></div></div>
+    <label class="lbl">Trader</label><div class="field"><input id="tr" placeholder="Masukkan Alamat Dompet" value="${esc(f.trader)}"></div><div class="rowset" style="padding:14px 0"><span class="grow">Filter Dompet Anda</span>${toggle(f.mine)}</div>`, foot: '<div class="row2"><button class="btn ghost r">Atur Ulang</button><button class="btn white o">Konfirmasi</button></div>' });
+    s.qa('[data-ty]').forEach((b) => (b.onclick = () => { f.type = b.dataset.ty; s.qa('[data-ty]').forEach((x) => x.classList.toggle('on', x === b)); }));
+    s.qa('[data-mn]').forEach((b) => (b.onclick = () => { f.min = +b.dataset.mn; s.q('#mn').value = ''; s.qa('[data-mn]').forEach((x) => x.classList.toggle('on', x === b)); }));
+    s.q('#mn').oninput = (e) => { f.min = e.target.value === '' ? null : +e.target.value * 1000; s.qa('[data-mn]').forEach((x) => x.classList.remove('on')); }; s.q('#mx').oninput = (e) => (f.max = e.target.value === '' ? null : +e.target.value * 1000); s.q('#tr').oninput = (e) => (f.trader = e.target.value);
+    bindToggles(s.el, (_, v) => { f.mine = v; });
+    s.q('.r').onclick = () => { Object.assign(af, { type: 'all', min: null, max: null, trader: '', mine: false }); s.close(); drawAct(c); };
+    s.q('.o').onclick = () => { Object.assign(af, f); s.close(); drawAct(c); };
+  }
+  function showSheet(c) {
+    const s = sheet({ title: 'Tampilkan', tall: true, body: `<div class="list">${Object.keys(TAGS).map((k) => `<div class="rowset" style="padding:13px 0"><span class="grow"><i style="color:${TAGS[k][1]};font-style:normal;font-weight:700;margin-right:8px">${TAGS[k][0]}</i>${TAG_LABEL[k]}</span>${toggle(st.shownTags[k], `data-k="${k}"`)}</div>`).join('')}</div>`, foot: '<div class="row2"><button class="btn ghost c">Batal</button><button class="btn white o">Konfirmasi</button></div>' });
+    const tmp = { ...st.shownTags }; bindToggles(s.el, (b, v) => { tmp[b.dataset.k] = v; });
+    s.q('.c').onclick = s.close; s.q('.o').onclick = () => { st.shownTags = tmp; save(); s.close(); drawAct(c); };
+  }
 
   // trading panel
   const bal = () => sol(S.sol, 4);
@@ -101,7 +145,7 @@ export function page({ id }) {
       let side = 'buy'; const paintQ = () => { $('#qp', tp).innerHTML = (side === 'buy' ? [0.1, 0.25, 0.5, 1] : [25, 50, 75, 100]).map((v) => `<button class="chip" data-q="${v}">${side === 'buy' ? v + ' SOL' : v + '%'}</button>`).join(''); $$('[data-q]', tp).forEach((b) => (b.onclick = () => ($('#amt', tp).value = b.dataset.q))); };
       paintQ();
       $$('[data-d]', tp).forEach((b) => (b.onclick = () => { side = b.dataset.d; $$('[data-d]', tp).forEach((x) => x.classList.toggle('on', x === b)); const sd = $('#sd', tp); sd.className = 'seg ' + side; $('#ml', tp).textContent = side === 'buy' ? 'Jumlah (SOL)' : 'Persentase (%)'; $('#mu', tp).textContent = side === 'buy' ? 'SOL' : '%'; const g = $('#go', tp); g.className = 'btn wide ' + side; g.textContent = (side === 'buy' ? 'Beli ' : 'Jual ') + t.sym; paintQ(); }));
-      $('#go', tp).onclick = () => { const v = +$('#amt', tp).value; trade(side, v); };
+      $('#go', tp).onclick = (e) => { const v = +$('#amt', tp).value; trade(side, v, e.currentTarget); };
     } else {
       tp.innerHTML = head + `<div class="seg buy" id="sd"><button class="on" data-d="buy">Beli saat ≤</button><button data-d="sell">Jual saat ≥</button></div><label class="lbl">Target MC ($)</label><div class="field"><input id="lm" type="number" step="any" value="${Math.round(t.mc * 0.9)}"><em>USD</em></div><label class="lbl" id="la">Jumlah (SOL)</label><div class="field"><input id="amt" type="number" step="any" value="0.1"><em id="mu">SOL</em></div><button class="btn buy wide" id="go" style="margin-top:12px">Pasang order limit</button>`;
       let side = 'buy';
@@ -112,8 +156,8 @@ export function page({ id }) {
     $('#wl', tp).onclick = () => pickSheet({ title: 'Pilih Dompet', value: S.settings.wallet, options: S.wallets.map((w) => ({ v: w.id, l: w.name, sub: short(w.addr) })), onPick: (v) => { S.settings.wallet = v; save(); }, closeLabel: 'Tutup' });
     $('#cl', tp).onclick = () => { collapsed = true; manual = true; drawPanel(); };
     $$('[data-m]', tp).forEach((b) => (b.onclick = () => { mode = b.dataset.m; drawPanel(); }));
-    $$('[data-b]', tp).forEach((b) => (b.onclick = () => trade('buy', +b.dataset.b)));
-    $$('[data-s]', tp).forEach((b) => (b.onclick = () => trade('sell', +b.dataset.s)));
+    $$('[data-b]', tp).forEach((b) => (b.onclick = () => trade('buy', +b.dataset.b, b)));
+    $$('[data-s]', tp).forEach((b) => (b.onclick = () => trade('sell', +b.dataset.s, b)));
     const d = $('#dp', tp); if (d) d.onclick = () => openDeposit(drawPanel);
     const ed = $$('.lab b', tp); if (ed[0]) ed[0].onclick = () => editAmts('buy'); if (ed[1]) ed[1].onclick = () => editAmts('sell');
   };
@@ -122,11 +166,15 @@ export function page({ id }) {
     const s = sheet({ title: k === 'buy' ? 'Ubah jumlah beli cepat (SOL)' : 'Ubah persentase jual cepat (%)', body: `<div class="grid4">${arr.map((v, i) => `<div class="field"><input type="number" step="any" data-i="${i}" value="${v}"></div>`).join('')}</div>`, foot: '<button class="btn white wide">Simpan</button>' });
     s.q('.sheet-f button').onclick = () => { const v = s.qa('input').map((i) => +i.value); if (v.some((x) => !(x > 0))) return toast('Semua nilai harus > 0', 'err'); if (k === 'buy') st.buyAmts = v; else st.sellPcts = v.map((x) => Math.min(100, x)); save(); drawPanel(); s.close(); };
   }
-  function trade(side, v) {
+  function trade(side, v, btn) {
     if (!(v > 0)) return toast('Masukkan jumlah valid', 'err');
+    const run = () => {
     const r = side === 'buy' ? buy(t, v) : sell(t, v);
     if (r.ok) { toast(side === 'buy' ? `Beli ${t.sym}: ${v} SOL (${num(r.qty, 1)} token)` : `Jual ${v}% ${t.sym}: +${sol(r.sol, 4)} SOL`, 'ok'); redraw(); paint(); drawTab(); }
     else { toast(r.err, 'err'); if (r.deposit) setTimeout(() => openDeposit(drawPanel), 350); }
+    return r.ok;
+    };
+    btn ? withPending(btn, run) : run();
   }
   drawPanel(); drawTab(); paintFav();
   $('#sc', el).addEventListener('scroll', () => { if (manual) return; const y = $('#sc', el).scrollTop, want = y > 260; if (want !== collapsed) { collapsed = want; drawPanel(); } }, { passive: true });
@@ -143,10 +191,10 @@ export function page({ id }) {
     $('#pos', el).innerHTML = p && p.qty > 0 ? `<div class="hrow" style="background:var(--s1);margin:6px 14px;border-radius:12px"><div class="grow"><small>Posisi Anda</small><b>${sol(posValueSol(p), 4)} SOL</b></div><div class="rt"><small>PnL</small><b class="${cls(pnlSol(p))}">${pnlSol(p) >= 0 ? '+' : ''}${sol(pnlSol(p), 4)} SOL</b></div></div>` : '';
     const fb = $('.f-bal', el); if (fb) fb.textContent = bal();
   };
-  paint(); redraw();
+  paint(); redraw(); setTimeout(() => $('#skl', el)?.remove(), 420);
   const off = on('tick', (n) => {
     if (!M.tokens.has(t.id)) return; paint(); redraw();
-    if (n % 2 === 0) { if (tab === 'act') { if (Math.random() < 0.8) { const b = Math.random() < 0.55, u = rnd(30, 1500); feedT.unshift({ addr: rb58(44), side: b ? 'buy' : 'sell', usd: u, at: Date.now() }); feedT.length = 30; } drawTab(); } if (tab === 'mine') drawTab(); }
+    if (n % 2 === 0) { if (tab === 'act') { if (Math.random() < 0.8) { const b = Math.random() < 0.55, u = rnd(30, 1500); feedT.unshift(deco({ addr: rb58(44), side: b ? 'buy' : 'sell', usd: u, at: Date.now() })); feedT.length = 30; } drawTab(); } if (tab === 'mine') drawTab(); }
   });
   const off2 = on('portfolio', () => { paint(); drawPanel(); });
   return { el, destroy() { off(); off2(); } };
