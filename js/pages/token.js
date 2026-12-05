@@ -10,14 +10,15 @@ const INTERVALS = { '1s': 1, '3s': 3, '5s': 5, '15s': 15, '30s': 30, '1m': 60, '
 export function page({ id }) {
   const t = M.tokens.get(id);
   if (!t) return { el: h(`<div class="page"><div class="top"><button class="iconbtn l" id="bk">${ico('back', 22)}</button><h1>Token</h1><span class="r"></span></div>${empty('Token tidak ditemukan (sesi simulasi baru)')}</div>`) };
+  const chainMini = '<span class="chain" style="margin:0 2px 0 6px">≡</span><span class="chain" style="background:#ff7a1a">●</span>';
   const el = h(`<div class="page">
     <div class="tk-h"><button class="iconbtn" id="bk" aria-label="Kembali">${ico('back', 22)}</button>${avatar(t, 38)}
-      <div class="t"><div><b>${esc(t.sym)}</b><small>${esc(t.name)}</small></div><div><span id="age"></span><span>${ico('user', 11)} <span id="hold"></span></span><button id="ca" style="color:var(--tx2)">${short(t.ca)} ${ico('copy', 11)}</button></div></div>
+      <div class="t"><div><b>${esc(t.sym)}</b>${chainMini}<small>${esc(t.name)}</small></div><div><span id="age" class="ag"></span><span>${ico('user', 11)} <span id="hold"></span></span><button id="ca" style="color:var(--tx2)">${short(t.ca)} ${ico('copy', 11)}</button></div></div>
       <button class="iconbtn" id="fav" aria-label="Favorit">${ico('star', 20)}</button><button class="iconbtn" id="bell" aria-label="Alert">${ico('bell', 20)}</button><button class="iconbtn" id="sh" aria-label="Bagikan">${ico('share', 20)}</button></div>
     <div class="scroll" id="sc">
       <div id="warn"></div>
       <div class="mcrow"><div><div class="lb">MC ⇆</div><div class="px"><span id="mc"></span><small id="chg"></small></div></div>
-        <div><div class="badges"><button id="info" class="shield">${ico('check', 11)}${ico('check', 11)}${ico('check', 11)}</button></div><div class="lb" style="text-align:right;margin-top:6px">ATH <b id="ath" style="color:var(--tx)"></b></div></div></div>
+        <div><div class="badges"><button id="info2" class="bpill"><span class="o">${ico('pin', 12)}</span><span class="w">${ico('warn', 12)}</span>${ico('globe', 12)}${ico('search', 12)}${ico('menu', 12)}</button><button id="info" class="shield">${ico('check', 12)}${ico('check', 12)}${ico('check', 12)}${ico('check', 12)}</button></div><div class="lb ath">ATH <b id="ath"></b> ⇆</div><i class="athbar"><b id="athb"></b></i></div></div>
       <div class="infos"><div><small>Informasi Kolam</small><b id="i-liq"></b></div><div><small>Total biaya</small><b id="i-fee"></b></div><div><small>Total Tax</small><b id="i-tax"></b></div><div><small>10 Teratas</small><b class="up" id="i-top"></b></div></div>
       <div class="cbar" id="tf"></div>
       <div class="chart"><canvas id="cv"></canvas></div>
@@ -29,7 +30,7 @@ export function page({ id }) {
     </div>
     <div class="tpanel" id="tp"></div></div>`);
   $('#bk', el).onclick = () => back('#/parit');
-  const st = S.settings; let interval = st.interval || '1s', sub = st.sub || 'VOL', ov = [...(st.indicators || ['EMA'])], tab = 'holders', mode = 'instan';
+  const st = S.settings; let collapsed = false, manual = false; let interval = st.interval || '1s', sub = st.sub || 'VOL', ov = [...(st.indicators || ['EMA'])], tab = 'holders', mode = 'instan';
   const ch = new Chart($('#cv', el));
   let marks = () => S.trades.filter((x) => x.tid === t.id).map((x) => ({ t: Math.floor(x.at / 1000), side: x.side }));
 
@@ -39,7 +40,7 @@ export function page({ id }) {
   $('#fav', el).onclick = () => { favOn() ? S.favs.splice(S.favs.indexOf(t.id), 1) : S.favs.push(t.id); save(); paintFav(); toast(favOn() ? 'Ditambahkan ke Favorit' : 'Dihapus dari Favorit'); };
   $('#bell', el).onclick = (e) => { const b = e.currentTarget; b.dataset.on = b.dataset.on ? '' : '1'; b.style.color = b.dataset.on ? 'var(--acc)' : ''; toast(b.dataset.on ? 'Alert harga aktif' : 'Alert dimatikan'); };
   $('#sh', el).onclick = () => copy(location.href); $('#ca', el).onclick = () => copy(t.ca);
-  $('#info', el).onclick = () => infoSheet(t);
+  $('#info', el).onclick = () => infoSheet(t); $('#info2', el).onclick = () => infoSheet(t);
 
   // timeframe + indicators
   const drawTf = () => {
@@ -84,8 +85,14 @@ export function page({ id }) {
   const bal = () => sol(S.sol, 4);
   const drawPanel = () => {
     const tp = $('#tp', el), pre = curPreset(), sp = curSellPreset(), p = S.positions[t.id];
+    tp.classList.toggle('col', collapsed);
+    if (collapsed) {
+      tp.innerHTML = '<div class="bigbs"><button class="btn buy" data-x="buy">Beli</button><button class="btn sell" data-x="sell">Jual</button></div>';
+      $$('[data-x]', tp).forEach((b) => (b.onclick = () => { collapsed = false; manual = true; drawPanel(); }));
+      return;
+    }
     const meta = (q) => `<div class="meta"><span>${q.slipAuto ? 'Auto' : q.slip + '%'}</span><span>⛽ ${pre.prio}</span><span>◎ ${pre.tip}</span><span>${pre.sandwich ? 'Anti-Sandwich' : 'Red.'}</span>${q === pre && pre.tpsl ? '<span class="up">●TP/SL Telah Disetel</span>' : ''}</div>`;
-    const head = `<div class="mode"><button data-m="instan" class="${mode === 'instan' ? 'on' : ''}">Instan</button><button data-m="pasar" class="${mode === 'pasar' ? 'on' : ''}">Pasar</button><button data-m="limit" class="${mode === 'limit' ? 'on' : ''}">Limit</button><span class="sp"></span><button id="wl" class="pill">W2 ▾</button><button id="pr" class="pill">${S.settings.preset} <span class="up">●</span> ▾</button></div>`;
+    const head = `<div class="mode"><button id="cl" class="chev" aria-label="Lipat panel">${ico('down', 18)}</button><button data-m="instan" class="${mode === 'instan' ? 'on' : ''}">Instan</button><button data-m="pasar" class="${mode === 'pasar' ? 'on' : ''}">Pasar</button><button data-m="limit" class="${mode === 'limit' ? 'on' : ''}">Limit</button><span class="sp"></span><button id="wl" class="pill">W2 ▾</button><button id="pr" class="pill">${S.settings.preset} <span class="up">●</span> ▾</button></div>`;
     if (mode === 'instan') {
       tp.innerHTML = head + `<div class="lab"><b>Beli ${ico('edit', 12)}</b><small>Saldo ≡ <span class="f-bal">${bal()}</span> <button id="dp" style="color:var(--up)">${ico('plus', 13)}</button></small></div><div class="amts b">${st.buyAmts.map((a) => `<button data-b="${a}">${a}</button>`).join('')}</div>${meta(pre)}
       <div class="lab s"><b>Jual ${ico('edit', 12)}</b><small>Saldo ${p ? num(p.qty, 1) : 0} ${esc(t.sym)}</small></div><div class="amts s">${st.sellPcts.map((a) => `<button data-s="${a}">${a}%</button>`).join('')}</div>${meta(sp)}`;
@@ -103,6 +110,7 @@ export function page({ id }) {
     }
     $('#pr', tp).onclick = () => import('./feed.js').then((m) => m.presetSheet(drawPanel));
     $('#wl', tp).onclick = () => pickSheet({ title: 'Pilih Dompet', value: S.settings.wallet, options: S.wallets.map((w) => ({ v: w.id, l: w.name, sub: short(w.addr) })), onPick: (v) => { S.settings.wallet = v; save(); }, closeLabel: 'Tutup' });
+    $('#cl', tp).onclick = () => { collapsed = true; manual = true; drawPanel(); };
     $$('[data-m]', tp).forEach((b) => (b.onclick = () => { mode = b.dataset.m; drawPanel(); }));
     $$('[data-b]', tp).forEach((b) => (b.onclick = () => trade('buy', +b.dataset.b)));
     $$('[data-s]', tp).forEach((b) => (b.onclick = () => trade('sell', +b.dataset.s)));
@@ -121,13 +129,14 @@ export function page({ id }) {
     else { toast(r.err, 'err'); if (r.deposit) setTimeout(() => openDeposit(drawPanel), 350); }
   }
   drawPanel(); drawTab(); paintFav();
+  $('#sc', el).addEventListener('scroll', () => { if (manual) return; const y = $('#sc', el).scrollTop, want = y > 260; if (want !== collapsed) { collapsed = want; drawPanel(); } }, { passive: true });
 
   // live paint
   let prevMc = t.mc; const mcEl = $('#mc', el);
   const paint = () => {
     mcEl.textContent = usd(t.mc); if (prevMc !== t.mc) flash(mcEl, t.mc - prevMc); prevMc = t.mc;
     const c = change(t, 3600 * 24); $('#chg', el).textContent = pct(change(t, 60), 2); $('#chg', el).className = cls(change(t, 60));
-    $('#ath', el).textContent = usd(t.ath); $('#age', el).textContent = ageStr(ageSec(t)); $('#hold', el).textContent = t.holders;
+    $('#ath', el).textContent = usd(t.ath); $('#athb', el).style.width = Math.min(100, (t.mc / t.ath) * 100) + '%'; $('#age', el).textContent = ageStr(ageSec(t)); $('#hold', el).textContent = t.holders;
     $('#i-liq', el).textContent = usd(liqUsd(t)); $('#i-fee', el).textContent = '≡ ' + (4 + (t.txs % 300) / 100).toFixed(2); $('#i-tax', el).textContent = `${t.tax}% / ${t.tax}%`; $('#i-top', el).textContent = t.pct10.toFixed(2) + '%';
     $('#warn', el).innerHTML = liqUsd(t) < 12000 ? `<div class="warnbar">${ico('warn', 16)}Likuiditas Rendah, Perdagangan dengan Hati-hati!</div>` : t.rug && t.dumping ? `<div class="warnbar" style="background:rgba(255,90,130,.15);color:var(--dn)">${ico('warn', 16)}Terdeteksi penarikan likuiditas (rug pull)!</div>` : '';
     const p = S.positions[t.id];

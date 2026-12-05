@@ -18,30 +18,32 @@ export function openDeposit(after) {
 }
 
 // ---------------- shared token pieces ----------------
-function iconsRow(t) {
-  return `<span>${t.social.x ? ico('x', 13) : ''}</span><span>${t.social.web ? ico('globe', 13) : ''}</span><span>${t.social.tg ? ico('tg', 13) : ''}</span><span>${ico('search', 13)}</span>`;
-}
-function ring(t) {
-  const p = progress(t), c = 2 * Math.PI * 27, col = p >= 100 ? 'var(--blue)' : p > 60 ? 'var(--up)' : 'var(--warn)';
-  return `<svg width="60" height="60" viewBox="0 0 60 60"><circle cx="30" cy="30" r="27" fill="none" stroke="var(--s3)" stroke-width="2.5"/><circle class="ringp" cx="30" cy="30" r="27" fill="none" stroke="${col}" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="${(c * p) / 100} ${c}"/></svg>`;
+const BD = ['#ff6a3d', '#ff4d4d', '#ff8a3d', '#3ddc84'];
+const bdOf = (t) => (progress(t) >= 100 ? '#4aa8ff' : BD[t.hue % BD.length]);
+const circ = (n, extra = '') => `<span class="cic ${extra}">${ico(n, 12)}</span>`;
+function icsRow(t) {
+  return `<span class="ics">${circ('pin', 'b')}${t.social.web ? circ('globe') : ''}${circ('menu', 'p')}${circ('search')}</span>`;
 }
 function tcardHtml(t) {
-  return `<div class="tcard" data-id="${t.id}"><div class="ring">${ring(t)}${avatar(t, 48)}<span class="age f-age">${ageStr(ageSec(t))}</span></div>
-  <div class="main"><div class="l1"><b>${esc(t.sym)}<small>${esc(t.name)}</small></b><span class="kv">MC <b class="f-mc"></b></span></div>
-  <div class="l1"><div class="icons">${iconsRow(t)}<span>${ico('eye', 12)}<span class="f-views"></span></span></div><span class="kv">V <b class="f-v"></b></span></div>
-  <div class="l1 kv"><div class="icons" style="margin:0"><span>${ico('user', 12)} <span class="f-h"></span></span><span>♡ ${t.kol}</span><span>◫ ${t.buys % 4}/${(t.sells % 5) + 1}</span></div><span class="kv">F ≡ <b class="f-f">${(0.0004 * t.holders + 0.001).toFixed(4)}</b> <span class="up f-tx" style="text-decoration:underline"></span></span></div>
-  <div class="tags f-tags"></div></div>
-  <button class="qbuy" data-q aria-label="Beli cepat">${ico('bolt', 13)}<span>${S.settings.quick}</span></button></div>`;
+  return `<div class="tcard" data-id="${t.id}">
+  <div class="tav" style="--bd:${bdOf(t)}">${avatar(t, 62, 'sq')}<i class="cb">${chainDot()}</i></div>
+  <div class="tm">
+    <div class="r1"><span class="sy">${esc(t.sym.length > 8 ? t.sym.slice(0, 8) : t.sym)}<small>${esc(t.name)}</small></span><span class="mcv">MC <b class="f-mc"></b></span></div>
+    <div class="r2"><span class="age f-age"></span>${icsRow(t)}<span class="vv">V <b class="f-v"></b></span></div>
+    <div class="r3"><span>${ico('user', 13)}<span class="f-h"></span></span><span>${ico('trash2', 13)}${t.kol}</span><span>${ico('bag', 13)}${t.buys % 4}/${(t.sells % 5) + 1}</span><span>${ico('eye', 13)}<span class="f-views"></span></span><span class="fx">F ≡ <b class="f-f">${(0.0004 * t.holders + 0.001).toFixed(4)}</b></span><span class="txx">TX <u class="f-tx"></u></span></div>
+  </div>
+  <div class="r4 f-tags"></div>
+  <button class="qbuy" data-q aria-label="Beli cepat">${ico('bolt', 14)}<span>${S.settings.quick}</span></button></div>`;
 }
 function tagsHtml(t) {
   const g = (v) => (v > 20 ? 'r' : v > 8 ? 'o' : 'g');
-  return `<span class="tag ${g(t.pct10 / 2.5)}">${ico('user', 10)} ${t.pct10.toFixed(0)}%</span><span class="tag b">DS</span><span class="tag ${g(t.devPct)}">${t.devPct.toFixed(0)}%</span><span class="tag ${g(t.sniper)}">${t.sniper.toFixed(0)}%</span><span class="tag">Tax ${t.tax}%</span>`;
+  return `<span class="tg2 ${g(t.pct10 / 2.5)}">${ico('user', 13)}${t.pct10.toFixed(0)}%</span><span class="tg2 ${g(t.devPct)}">${ico('star', 13)}${t.devPct.toFixed(0)}%</span><span class="tg2 ${g(t.sniper)}">${ico('fire', 13)}${t.sniper.toFixed(0)}%</span><span class="tg2 ${g(t.bundler / 2)}">${ico('menu', 13)}${t.bundler.toFixed(0)}%</span><span class="taxv">Tax ${t.tax}%</span>`;
 }
 function patchCard(el, t) {
   const q = (s) => $(s, el), mc = q('.f-mc'); const prev = +mc.dataset.v || 0;
   mc.textContent = usd(t.mc); if (prev && prev !== t.mc) flash(mc, t.mc - prev); mc.dataset.v = t.mc;
-  q('.f-v').textContent = usd(t.volUsd); q('.f-h').textContent = t.holders; q('.f-views').textContent = t.views; q('.f-tx').textContent = 'TX ' + num(t.txs, 0);
-  q('.f-age').textContent = ageStr(ageSec(t)); const r = $('.ringp', el); if (r) { const c = 2 * Math.PI * 27, p = progress(t); r.setAttribute('stroke-dasharray', `${(c * p) / 100} ${c}`); }
+  q('.f-v').textContent = usd(t.volUsd); q('.f-h').textContent = t.holders; q('.f-views').textContent = t.views; q('.f-tx').textContent = num(t.txs, 0);
+  q('.f-age').textContent = ageStr(ageSec(t)); q('.tav').style.setProperty('--bd', bdOf(t));
   q('.f-tags').innerHTML = tagsHtml(t);
 }
 function syncList(box, list, mk, patch) {
