@@ -7,7 +7,7 @@ const results = []; const ok = (n, c, d = '') => { results.push([c ? 'PASS' : 'F
   const mk = async (w, h) => { const ctx = await b.newContext({ viewport: { width: w, height: h } }); const p = await ctx.newPage(); p.on('pageerror', (e) => errs.push(`[${w}] ${e.message}`)); p.on('console', (m) => { if (m.type() === 'error') errs.push(`[${w}] console: ${m.text()}`); }); p.on('requestfailed', (r) => errs.push(`[${w}] reqfail ${r.url()}`)); return p; };
   const routes = ['temukan', 'parit', 'lacak', 'trader', 'you', 'settings', 'settings/trading', 'settings/quick', 'settings/wallets', 'settings/security', 'settings/notif', 'settings/prefs', 'settings/lang', 'settings/look', 'settings/colors', 'settings/profile', 'settings/about', 'settings/help', 'settings/blacklist', 'rewards', 'gift', 'swap', 'withdraw', 'copytrade', 'copyhist', 'updates'];
   // 1. every route renders at 3 viewports without overflow/errors
-  for (const [w, h] of [[360, 800], [768, 1024], [1280, 800]]) {
+  for (const [w, h] of [[320, 640], [360, 800], [412, 915], [768, 1024], [1280, 800]]) {
     const p = await mk(w, h);
     for (const r of routes) {
       await p.goto(U + '#/' + r); await p.waitForTimeout(250);

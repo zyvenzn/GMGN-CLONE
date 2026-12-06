@@ -410,3 +410,24 @@ input[type=number]{-moz-appearance:textfield}input[type=number]::-webkit-inner-s
 .tl .e{background:var(--s1);border-radius:12px;padding:12px;margin-bottom:10px}.tl .e b{display:block;margin-bottom:4px}.tl .e span{color:var(--tx2);font-size:13px}
 
 .top>div{min-width:0}
+
+/* ---- narrow phones (320px): allow flex/grid children to shrink instead of overflowing ---- */
+.search .box,.field,.row2>*,.grid3>*,.grid4>*,.range>*{min-width:0}
+.field{max-width:100%}
+@media (max-width:359px){
+  .tm .vv b,.tm .mcv b{font-size:13px}
+  .btn{padding-left:10px;padding-right:10px}
+  .grid4{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:359px){
+  .infos{grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;font-size:13px}
+  .infos small{font-size:10.5px;white-space:normal}
+  .cbar{gap:6px;overflow-x:auto;scrollbar-width:none}
+  .acts{gap:6px;padding-left:10px;padding-right:10px}.acts .btn{min-width:0;flex:1}
+  .chips{overflow-x:auto;scrollbar-width:none}
+}
+@media (max-width:359px){
+  .tpanel .mode{gap:4px;min-width:0}
+  .tpanel .mode button{padding-left:3px;padding-right:3px;font-size:14px;min-width:0}
+  .tpanel .mode .pill{padding:0 6px;font-size:12px;max-width:62px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+}

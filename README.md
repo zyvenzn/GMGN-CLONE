@@ -24,3 +24,18 @@ Data tersimpan di `localStorage` (`gmgn-clone-sim-v1`).
 
 ## Catatan
 Terjemahan multi-bahasa belum diimplementasikan (UI Bahasa Indonesia). Pasar yang disimulasikan hanya Solana.
+
+
+## Testing
+
+```bash
+npm start                                   # serve on :8000 (or any static server)
+npm test                                    # unit + regression tests (node:test, 23 tests)
+# browser tests need Playwright + Chromium and a server on :8765
+python3 -m http.server 8765 &
+NODE_PATH=$(npm root -g) node tests/e2e.cjs           # 26 routes x 5 viewports + trading flows
+NODE_PATH=$(npm root -g) node tests/e2e-regress.cjs   # regressions from the bug audit
+NODE_PATH=$(npm root -g) node tests/crawl.cjs         # clicks every control, reports dead ones
+```
+
+All prices, tokens, traders and holders are randomly generated simulation data. Nothing here touches a blockchain or real funds.

@@ -59,3 +59,17 @@ test('price() and pct() handle rounding carry and NaN', () => {
   assert.equal(price(0.00009999999), '$0.0₃1000'); assert.equal(price(NaN), '$0'); assert.equal(pct(NaN), '0.00%');
   assert.equal(price(0.00001739), '$0.0₄1739'); assert.equal(price(0.0000123), '$0.0₄1230'); assert.equal(price(0.0099999), '$0.0100');
 });
+
+test('fuzz: random buys/sells keep the ledger finite, non-negative and self-consistent', () => {
+  fresh(); deposit(50); const toks = [tok(8000), tok(30000), tok(150000)]; toks.forEach((t) => { t.tax = 0.25; });
+  let seed = 12345; const r = () => (seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296;
+  let spent = 0, got = 0;
+  for (let i = 0; i < 400; i++) {
+    const t = toks[Math.floor(r() * toks.length)];
+    if (r() < 0.55) { const a = +(r() * 0.5).toFixed(3) || 0.01; const before = S.sol; const res = buy(t, a, { force: true }); if (res.ok) spent += before - S.sol; }
+    else { const before = S.sol; const res = sell(t, [10, 25, 50, 100, 150, -5, NaN][Math.floor(r() * 7)], { force: true }); if (res.ok) got += S.sol - before; }
+    assert.ok(Number.isFinite(S.sol) && S.sol >= 0, 'sol finite and >= 0 at step ' + i);
+    for (const p of Object.values(S.positions)) assert.ok(Number.isFinite(p.qty) && p.qty >= 0 && Number.isFinite(p.invested) && p.sold >= 0);
+  }
+  assert.ok(Math.abs(S.sol - (50 - spent + got)) < 1e-6, 'balance equals deposits - spend + proceeds');
+});

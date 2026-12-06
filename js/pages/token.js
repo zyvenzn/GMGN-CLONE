@@ -110,7 +110,7 @@ export function page({ id }) {
   function actFilter(c) {
     const f = { ...af };
     const s = sheet({ title: 'Filter', tall: true, body: `<label class="lbl">Tipe</label><div class="grid3">${[['all', 'Semua'], ['buy', 'Beli'], ['sell', 'Jual'], ['add', 'Tambah'], ['remove', 'Hapus'], ['latest', 'Token Terbaru']].map(([k, l]) => `<button class="opt ${f.type === k ? 'on' : ''}" data-ty="${k}">${l}</button>`).join('')}</div>
-    <label class="lbl">Total Jumlah ($)</label><div class="grid3">${[500, 1000, 5000].map((v) => `<button class="opt ${f.min === v ? 'on' : ''}" data-mn="${v}">&gt; ${v}</button>`).join('')}</div><div class="range" style="margin-top:10px"><div class="field"><input id="mn" type="number" placeholder="min" value="${f.min ?? ''}"><em>K</em></div>ke<div class="field"><input id="mx" type="number" placeholder="max" value="${f.max ?? ''}"><em>K</em></div></div>
+    <label class="lbl">Total Jumlah ($)</label><div class="grid3">${[500, 1000, 5000].map((v) => `<button class="opt ${f.min === v ? 'on' : ''}" data-mn="${v}">&gt; ${v}</button>`).join('')}</div><div class="range" style="margin-top:10px"><div class="field"><input id="mn" type="number" placeholder="min" value="${f.min != null && ![500, 1000, 5000].includes(f.min) ? f.min / 1000 : ''}"><em>K</em></div>ke<div class="field"><input id="mx" type="number" placeholder="max" value="${f.max != null ? f.max / 1000 : ''}"><em>K</em></div></div>
     <label class="lbl">Trader</label><div class="field"><input id="tr" placeholder="Masukkan Alamat Dompet" value="${esc(f.trader)}"></div><div class="rowset" style="padding:14px 0"><span class="grow">Filter Dompet Anda</span>${toggle(f.mine)}</div>`, foot: '<div class="row2"><button class="btn ghost r">Atur Ulang</button><button class="btn white o">Konfirmasi</button></div>' });
     s.qa('[data-ty]').forEach((b) => (b.onclick = () => { f.type = b.dataset.ty; s.qa('[data-ty]').forEach((x) => x.classList.toggle('on', x === b)); }));
     s.qa('[data-mn]').forEach((b) => (b.onclick = () => { f.min = +b.dataset.mn; s.q('#mn').value = ''; s.qa('[data-mn]').forEach((x) => x.classList.toggle('on', x === b)); }));
@@ -136,7 +136,7 @@ export function page({ id }) {
       return;
     }
     const meta = (q) => `<div class="meta"><span>${q.slipAuto ? 'Auto' : q.slip + '%'}</span><span>⛽ ${pre.prio}</span><span>◎ ${pre.tip}</span><span>${pre.sandwich ? 'Anti-Sandwich' : 'Red.'}</span>${q === pre && pre.tpsl ? '<span class="up">●TP/SL Telah Disetel</span>' : ''}</div>`;
-    const head = `<div class="mode"><button id="cl" class="chev" aria-label="Lipat panel">${ico('down', 18)}</button><button data-m="instan" class="${mode === 'instan' ? 'on' : ''}">Instan</button><button data-m="pasar" class="${mode === 'pasar' ? 'on' : ''}">Pasar</button><button data-m="limit" class="${mode === 'limit' ? 'on' : ''}">Limit</button><span class="sp"></span><button id="wl" class="pill">W2 ▾</button><button id="pr" class="pill">${S.settings.preset} <span class="up">●</span> ▾</button></div>`;
+    const head = `<div class="mode"><button id="cl" class="chev" aria-label="Lipat panel">${ico('down', 18)}</button><button data-m="instan" class="${mode === 'instan' ? 'on' : ''}">Instan</button><button data-m="pasar" class="${mode === 'pasar' ? 'on' : ''}">Pasar</button><button data-m="limit" class="${mode === 'limit' ? 'on' : ''}">Limit</button><span class="sp"></span><button id="wl" class="pill">${esc((S.wallets.find((w) => w.id === S.settings.wallet) || S.wallets[0]).name.slice(0, 6))} ▾</button><button id="pr" class="pill">${S.settings.preset} <span class="up">●</span> ▾</button></div>`;
     if (mode === 'instan') {
       tp.innerHTML = head + `<div class="lab"><b>Beli ${ico('edit', 12)}</b><small>Saldo ≡ <span class="f-bal">${bal()}</span> <button id="dp" style="color:var(--up)">${ico('plus', 13)}</button></small></div><div class="amts b">${st.buyAmts.map((a) => `<button data-b="${a}">${a}</button>`).join('')}</div>${meta(pre)}
       <div class="lab s"><b>Jual ${ico('edit', 12)}</b><small>Saldo ${p ? num(p.qty, 1) : 0} ${esc(t.sym)}</small></div><div class="amts s">${st.sellPcts.map((a) => `<button data-s="${a}">${a}%</button>`).join('')}</div>${meta(sp)}`;
@@ -153,7 +153,7 @@ export function page({ id }) {
       $('#go', tp).onclick = () => { const mc = +$('#lm', tp).value, amount = +$('#amt', tp).value; if (!(mc > 0 && amount > 0)) return toast('Isi target MC dan jumlah', 'err'); if (side === 'sell' && amount > 100) return toast('Jumlah jual maksimal 100%', 'err'); if (side === 'sell' && !(S.positions[t.id]?.qty > 0)) return toast('Anda belum memiliki token ini', 'err'); addOrder({ tid: t.id, side, mc, amount, cond: side === 'buy' ? '<=' : '>=' }); toast('Order limit dipasang', 'ok'); tab = 'orders'; mt.set('orders'); drawTab(); };
     }
     $('#pr', tp).onclick = () => import('./feed.js').then((m) => m.presetSheet(drawPanel));
-    $('#wl', tp).onclick = () => pickSheet({ title: 'Pilih Dompet', value: S.settings.wallet, options: S.wallets.map((w) => ({ v: w.id, l: w.name, sub: short(w.addr) })), onPick: (v) => { S.settings.wallet = v; save(); }, closeLabel: 'Tutup' });
+    $('#wl', tp).onclick = () => pickSheet({ title: 'Pilih Dompet', value: S.settings.wallet, options: S.wallets.map((w) => ({ v: w.id, l: w.name, sub: short(w.addr) })), onPick: (v) => { S.settings.wallet = v; save(); drawPanel(); }, closeLabel: 'Tutup' });
     $('#cl', tp).onclick = () => { collapsed = true; manual = true; drawPanel(); };
     $$('[data-m]', tp).forEach((b) => (b.onclick = () => { mode = b.dataset.m; drawPanel(); }));
     $$('[data-b]', tp).forEach((b) => (b.onclick = () => trade('buy', +b.dataset.b, b)));
@@ -167,7 +167,8 @@ export function page({ id }) {
     s.q('.sheet-f button').onclick = () => { const v = s.qa('input').map((i) => +i.value); if (v.some((x) => !(x > 0))) return toast('Semua nilai harus > 0', 'err'); if (k === 'buy') st.buyAmts = v; else st.sellPcts = v.map((x) => Math.min(100, x)); save(); drawPanel(); s.close(); };
   }
   function trade(side, v, btn) {
-    if (!(v > 0)) return toast('Masukkan jumlah valid', 'err');
+    if (!(v > 0) || !Number.isFinite(v)) return toast('Masukkan jumlah valid', 'err');
+    if (side === 'sell' && v > 100) return toast('Persentase jual maksimal 100%', 'err');
     const run = () => {
     const r = side === 'buy' ? buy(t, v) : sell(t, v);
     if (r.ok) { toast(side === 'buy' ? `Beli ${t.sym}: ${v} SOL (${num(r.qty, 1)} token)` : `Jual ${v}% ${t.sym}: +${sol(r.sol, 4)} SOL`, 'ok'); redraw(); paint(); drawTab(); }
@@ -196,7 +197,7 @@ export function page({ id }) {
     if (!M.tokens.has(t.id)) return; paint(); redraw();
     if (n % 2 === 0) { if (tab === 'act') { if (Math.random() < 0.8) { const b = Math.random() < 0.55, u = rnd(30, 1500); feedT.unshift(deco({ addr: rb58(44), side: b ? 'buy' : 'sell', usd: u, at: Date.now() })); feedT.length = 30; } drawTab(); } if (tab === 'mine') drawTab(); }
   });
-  const off2 = on('portfolio', () => { paint(); drawPanel(); });
+  const off2 = on('portfolio', () => { paint(); if (mode === 'instan' || collapsed) drawPanel(); }); // never wipe amounts the user is typing in Pasar/Limit
   return { el, destroy() { off(); off2(); } };
 }
 

@@ -32,7 +32,7 @@ const defaults = () => ({
     },
     sellPresets: { P1: { slipAuto: false, slip: 25 }, P2: { slipAuto: true, slip: 30 }, P3: { slipAuto: true, slip: 30 } },
     colors: 'green', theme: 'dark', lang: 'id', secondConfirm: false, floatBall: true, chart: 'native',
-    chain: 'SOL', wallet: 'main', trenchTab: 'new', interval: '1s', indicators: ['EMA'], sub: 'VOL',
+    tradeMode: 'pro', chain: 'SOL', wallet: 'main', trenchTab: 'new', interval: '1s', indicators: ['EMA'], sub: 'VOL',
   },
   wallets: [{ id: 'main', name: 'Dompet saya', tag: 'Utama', addr: rb58(44), pub: false }, { id: 'z', name: 'Z', tag: 'Publik', addr: rb58(44), pub: true }],
   profile: { username: 'trader', display: 'Trader', bio: '' },
