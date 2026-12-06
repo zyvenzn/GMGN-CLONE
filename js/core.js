@@ -36,16 +36,34 @@ const defaults = () => ({
   },
   wallets: [{ id: 'main', name: 'Dompet saya', tag: 'Utama', addr: rb58(44), pub: false }, { id: 'z', name: 'Z', tag: 'Publik', addr: rb58(44), pub: true }],
   profile: { username: 'trader', display: 'Trader', bio: '' },
-  rewards: { credits: 0, spins: 0 },
+  rewards: { credits: 0, spins: 0 }, meta: {},
 });
+const fin = (v, dflt = 0) => (typeof v === 'number' && Number.isFinite(v) ? v : dflt);
+/** repair persisted state so one corrupt value (NaN, wrong type) cannot poison balances */
+function sanitize(r, d) {
+  r.sol = Math.max(0, fin(r.sol)); r.deposited = Math.max(0, fin(r.deposited));
+  for (const k of ['trades', 'orders', 'favs', 'watch', 'following', 'callouts', 'wallets']) if (!Array.isArray(r[k])) r[k] = d[k];
+  if (!r.positions || typeof r.positions !== 'object' || Array.isArray(r.positions)) r.positions = {};
+  for (const [id, p] of Object.entries(r.positions)) { if (!p || typeof p !== 'object') { delete r.positions[id]; continue; } for (const k of ['qty', 'invested', 'sold', 'fees', 'avgMc']) p[k] = Math.max(0, fin(p[k])); p.buys = fin(p.buys); p.sells = fin(p.sells); }
+  r.orders = r.orders.filter((o) => o && typeof o.tid === 'string' && fin(o.mc) > 0 && fin(o.amount) > 0);
+  if (!r.meta || typeof r.meta !== 'object') r.meta = {};
+  if (!r.rewards || typeof r.rewards !== 'object') r.rewards = d.rewards;
+  return r;
+}
 function load() {
-  try { const o = JSON.parse(localStorage.getItem(LS)); if (o && o.settings) { const d = defaults(); return { ...d, ...o, settings: { ...d.settings, ...o.settings, presets: { ...d.settings.presets, ...(o.settings.presets || {}) } } }; } } catch (e) { /* ignore */ }
+  try { const o = JSON.parse(localStorage.getItem(LS)); if (o && o.settings) { const d = defaults(); const r = { ...d, ...o, settings: { ...d.settings, ...o.settings, presets: { ...d.settings.presets, ...(o.settings.presets || {}) }, sellPresets: { ...d.settings.sellPresets, ...(o.settings.sellPresets || {}) } } }; return sanitize(r, d); } } catch (e) { /* ignore */ }
   return defaults();
 }
 export const S = load();
 let saveT = 0;
-export const save = () => { clearTimeout(saveT); saveT = setTimeout(() => { try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { /* ignore */ } }, 200); };
-export const resetAll = () => { try { localStorage.removeItem(LS); } catch (e) { /* ignore */ } location.hash = '#/temukan'; location.reload(); };
+let resetting = false;
+/** write state immediately (used on page hide so a debounced save is never lost) */
+export const flush = () => { clearTimeout(saveT); if (resetting) return; try { localStorage.setItem(LS, JSON.stringify(S)); } catch (e) { /* ignore */ } };
+export const save = () => { clearTimeout(saveT); saveT = setTimeout(flush, 200); };
+export const resetAll = () => { resetting = true; clearTimeout(saveT); try { localStorage.removeItem(LS); } catch (e) { /* ignore */ } location.hash = '#/temukan'; location.reload(); };
+/** remember enough about a token to rebuild it after a reload (favorites, orders) */
+export const remember = (t) => { S.meta[t.id] = { id: t.id, sym: t.sym, name: t.name, emoji: t.emoji, hue: t.hue, ca: t.ca, mc: t.mc }; };
+export function toggleFav(t) { const i = S.favs.indexOf(t.id); if (i >= 0) S.favs.splice(i, 1); else { S.favs.push(t.id); remember(t); } save(); return i < 0; }
 
 // ---------- market ----------
 export const M = { tokens: new Map(), solUsd: 148.2, tickN: 0 };
@@ -110,6 +128,9 @@ export const tokensByStage = (s) => [...M.tokens.values()].filter((t) => stageOf
 function seedMarket() {
   // restore held tokens first
   Object.values(S.positions).forEach((p) => { if (p.qty > 0 && !M.tokens.has(p.id)) makeToken({ mc: p.lastMc || 12000, age: Math.max(120, (Date.now() - p.openedAt) / 1000), held: p }); });
+  const want = new Set([...S.favs, ...S.orders.map((o) => o.tid)]);
+  for (const id of want) { const m = S.meta[id]; if (m && !M.tokens.has(id)) makeToken({ mc: m.mc || 12000, age: 600, held: m }); }
+  S.favs = S.favs.filter((id) => M.tokens.has(id) || S.meta[id]);
   for (let i = 0; i < 9; i++) makeToken({ mc: rnd(4000, 19000), age: rint(3, 600) });
   for (let i = 0; i < 8; i++) makeToken({ mc: rnd(25000, 64000), age: rint(300, 5400) });
   for (let i = 0; i < 9; i++) makeToken({ mc: rnd(70000, 320000), age: rint(1800, 86000) });
@@ -169,7 +190,8 @@ function impactOf(t, usd) { return Math.min(0.9, usd / (liqUsd(t) * 1.6)); }
 
 export function buy(t, sol, opts = {}) {
   const pre = opts.preset || curPreset(); const fee = feesOf(pre);
-  if (!(sol > 0)) return { ok: false, err: 'Masukkan jumlah SOL yang valid' };
+  if (!t || !M.tokens.has(t.id)) return { ok: false, err: 'Token tidak tersedia' };
+  if (!(sol > 0) || !Number.isFinite(sol)) return { ok: false, err: 'Masukkan jumlah SOL yang valid' };
   if (S.sol < sol + fee) return { ok: false, err: 'Saldo SOL tidak cukup', deposit: true };
   const usd = sol * M.solUsd, imp = impactOf(t, usd), slip = pre.slipAuto ? 30 : pre.slip;
   if (!opts.force && (imp * 50 > slip)) return { ok: false, err: `Slippage ${(imp * 50).toFixed(1)}% melebihi batas ${slip}%` };
@@ -189,9 +211,10 @@ export function buy(t, sol, opts = {}) {
 export function sell(t, pct, opts = {}) {
   const p = S.positions[t.id]; if (!p || p.qty <= 1e-9) return { ok: false, err: 'Anda tidak memiliki token ini' };
   const pre = opts.preset || curSellPreset(), fee = feesOf(curPreset());
+  if (!(pct > 0) || !Number.isFinite(pct)) return { ok: false, err: 'Persentase jual tidak valid' };
   const qty = p.qty * Math.min(1, pct / 100), usd0 = qty * priceUsd(t), imp = impactOf(t, usd0), slip = pre.slipAuto ? 30 : pre.slip;
   if (!opts.force && imp * 50 > slip) return { ok: false, err: `Slippage ${(imp * 50).toFixed(1)}% melebihi batas ${slip}%` };
-  if (t.rug && t.dumping > 0 && !opts.force) return { ok: false, err: 'Pool ditarik (rug pull) — jual tidak dapat dieksekusi' };
+  if (t.rug && t.dumping > 0) return { ok: false, err: 'Pool ditarik (rug pull) — jual tidak dapat dieksekusi', retry: true };
   const usd = usd0 * (1 - imp / 2) * (1 - t.tax / 100), sol = usd / M.solUsd;
   S.sol += Math.max(0, sol - fee); p.qty -= qty; if (p.qty < 1e-9) p.qty = 0;
   p.sold += Math.max(0, sol - fee); p.sells++; p.fees += fee; p.lastMc = t.mc; p.lastAt = Date.now();
@@ -202,7 +225,7 @@ export function sell(t, pct, opts = {}) {
   return { ok: true, sol, qty };
 }
 
-export function addOrder(o) { S.orders.unshift({ id: rb58(8), at: Date.now(), ...o }); save(); emit('portfolio'); }
+export function addOrder(o) { const t = M.tokens.get(o.tid); if (t) remember(t); S.orders.unshift({ id: rb58(8), at: Date.now(), ...o }); save(); emit('portfolio'); }
 export function cancelOrder(id) { S.orders = S.orders.filter((o) => o.id !== id); save(); emit('portfolio'); }
 
 export function processAutomation() {
@@ -215,8 +238,9 @@ export function processAutomation() {
     for (const r of p.tpsl) {
       if (r.done) continue;
       if ((r.at > 0 && gain >= r.at) || (r.at < 0 && gain <= r.at)) {
-        r.done = true; const res = sell(t, r.sell, { force: true });
-        if (res.ok) emit('auto', { kind: r.at > 0 ? 'TP' : 'SL', t, sol: res.sol, at: r.at });
+        const res = sell(t, r.sell, { force: true });
+        if (res.ok) { r.done = true; emit('auto', { kind: r.at > 0 ? 'TP' : 'SL', t, sol: res.sol, at: r.at }); }
+        else if (!res.retry) r.done = true; // permanent failure: stop retrying
         break;
       }
     }
@@ -228,6 +252,7 @@ export function processAutomation() {
     const hit = o.cond === '<=' ? t.mc <= o.mc : t.mc >= o.mc;
     if (!hit) continue;
     const res = o.side === 'buy' ? buy(t, o.amount, { force: true }) : sell(t, o.amount, { force: true });
+    if (res.retry) continue; // pool is being rugged: keep the order pending
     S.orders = S.orders.filter((x) => x.id !== o.id); save();
     emit('auto', { kind: 'LIMIT', t, ok: res.ok, side: o.side, err: res.err });
   }
@@ -243,7 +268,7 @@ export function start() {
     if (--spawnIn <= 0) { spawn(); spawnIn = rint(4, 9); }
     // prune
     if (M.tokens.size > 70) {
-      const keep = new Set(holdings().map((p) => p.id));
+      const keep = new Set([...holdings().map((p) => p.id), ...S.favs, ...S.orders.map((o) => o.tid)]);
       const old = [...M.tokens.values()].filter((t) => !keep.has(t.id) && stageOf(t) === 'new').sort((a, b) => a.created - b.created);
       old.slice(0, M.tokens.size - 62).forEach((t) => M.tokens.delete(t.id));
     }

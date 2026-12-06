@@ -117,7 +117,7 @@ export function profile() {
     if (e.target.closest('#cfg')) return (location.hash = '#/settings');
     if (e.target.closest('#shr')) return copy(location.href);
     if (e.target.closest('#wt')) { wOpen = !wOpen; return draw(); }
-    if (e.target.closest('#wsel')) return pickSheet({ title: 'Pilih Dompet', right: '<span>Pengelola Dompet</span>', value: S.settings.wallet, options: S.wallets.map((w) => ({ v: w.id, l: `${w.name}${w.tag ? ' · ' + w.tag : ''}`, sub: short(w.addr) })), onPick: (v) => { S.settings.wallet = v; save(); draw(); }, closeLabel: 'Batal' });
+    if (e.target.closest('#wsel')) return pickSheet({ title: 'Pilih Dompet', right: '<span>Pengelola Dompet</span>', value: S.settings.wallet, options: S.wallets.map((w) => ({ v: w.id, l: `${esc(w.name)}${w.tag ? ' · ' + esc(w.tag) : ''}`, sub: short(w.addr) })), onPick: (v) => { S.settings.wallet = v; save(); draw(); }, closeLabel: 'Batal' });
     if (e.target.closest('#lx')) return (location.hash = '#/settings/profile');
     if (e.target.closest('#cal')) return calendarSheet();
     if (e.target.closest('#per')) return pickSheet({ title: 'Periode', value: period, options: ['1d', '7d', '30d', 'Semua'].map((v) => ({ v, l: v })), onPick: (v) => { period = v; draw(); }, closeLabel: '' });

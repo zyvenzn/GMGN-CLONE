@@ -1,4 +1,5 @@
 // feed.js — Temukan, Parit (Trenches), Lacak, Trader
+import { back } from '../main.js';
 import { S, M, save, on, tokensByStage, stageOf, progress, liqUsd, ageSec, change, buy, deposit, rnd, rint, pick, rb58, short, PLATFORMS, HANDLES, QUOTES, fakeTraders, priceUsd, holdings } from '../core.js';
 import { $, $$, h, ico, usd, num, pct, price, sol, ageStr, cls, avatar, chainDot, sheet, pickSheet, confirmSheet, tabs, toast, toggle, bindToggles, empty, flash, esc, copy } from '../ui.js';
 
@@ -52,7 +53,9 @@ function syncList(box, list, mk, patch) {
 // ---------------- Temukan ----------------
 export function discover() {
   const el = h('<div class="page"><div class="search"><button class="iconbtn" aria-label="Pengaturan" data-go="#/settings">' + ico('gear', 22) + '</button><label class="box">' + ico('search', 16) + '<input id="q" placeholder="🔥 Cari token / CA / nama" autocomplete="off"></label></div><div class="scroll pad-nav" id="sc"></div></div>');
-  const sc = $('#sc', el); let tab = 'fav', sort = 'saved', age = '1h';
+  const sc = $('#sc', el); let tab = 'fav', sort = 'saved', age = '1h', tsort = 'hot', tage = '5m';
+  const WIN = { '1m': 60, '5m': 300, '1h': 3600, '6h': 21600, '24h': 86400 };
+  const SORTS = { saved: ['Time Saved', () => 0], created: ['Token Created Date', (t) => -t.created], liq: ['Liq', (t) => -liqUsd(t)], price: ['Harga', (t) => -t.mc], vol: ['Vol', (t) => -t.volUsd], txs: ['Transaksi', (t) => -t.txs], mc: ['MC', (t) => -t.mc], c1: ['1h%', (t) => -change(t, 3600)], hot: ['Hot', (t) => -(t.views * 5 + t.txs)], chg: ['Perubahan', (t) => -Math.abs(change(t, WIN[tage]))] };
   const hot = () => [...M.tokens.values()].sort((a, b) => b.views * 5 + b.txs - (a.views * 5 + a.txs));
   const body = h('<div></div>');
   const heroBox = h('<div></div>');
@@ -66,7 +69,7 @@ export function discover() {
   tb.style.paddingTop = '12px';
   sc.append(heroBox, tb, body);
   const row = (t, k) => {
-    const c5 = change(t, 300), c1 = change(t, 3600);
+    const c5 = change(t, WIN[k === 'trend' ? tage : age] || 3600), c1 = c5;
     return `<div class="trow ${k === 'hot' ? 'hot' : ''}" data-id="${t.id}" style="--c:hsl(${t.hue} 80% 60%)">${avatar(t, 46)}<div><div class="nm">${esc(t.sym)}<small>${ageStr(ageSec(t))}</small></div><div class="sub">${k === 'trend' ? `<span>${ico('user', 11)} ${t.holders}</span><span>${ico('eye', 11)} ${t.views}</span>` : `<span class="warn">🔥 ${t.views}</span>`}</div></div>
     <div class="col"><b>${usd(t.volUsd)}</b><small>${num(t.txs, 0)}</small></div><div class="col"><b>${usd(t.mc)}</b><small class="${cls(k === 'trend' ? c5 : c1)}">${pct(k === 'trend' ? c5 : c1, 1)}</small></div></div>`;
   };
@@ -74,17 +77,17 @@ export function discover() {
     body.innerHTML = '';
     if (tab === 'fav') {
       body.append(h(`<div class="tb" style="padding-top:12px"><button class="pill" data-sel="chain">${chainDot()} ▾</button><button class="chip on">Semua</button><button class="chip">Default</button><span class="sp"></span></div>`));
-      body.append(h(`<div class="tb"><button class="pill" data-sel="age">${age} ▾</button><button class="pill" data-sel="sort">↓ Pengurutan Time Saved ▾</button><span class="sp"></span><button class="iconbtn" data-sel="filter">${ico('filter', 18)}</button></div>`));
-      const favs = S.favs.map((id) => M.tokens.get(id)).filter(Boolean);
-      body.append(h('<div class="rowh"><span>Usia / Liq</span><span>Vol / Transaksi</span><span>MC / 1h%</span></div>'));
+      body.append(h(`<div class="tb"><button class="pill" data-sel="age">${age} ▾</button><button class="pill" data-sel="sort">↓ Pengurutan ${SORTS[sort][0]} ▾</button><span class="sp"></span><button class="iconbtn" data-sel="filter">${ico('filter', 18)}</button></div>`));
+      const favs = S.favs.map((id) => M.tokens.get(id)).filter(Boolean).sort((a, b) => SORTS[sort][1](a) - SORTS[sort][1](b));
+      body.append(h('<div class="rowh"><span>Usia / Liq</span><span>Vol / Transaksi</span><span>MC / ' + age + '%</span></div>'));
       body.append(h(`<div class="list" id="favl">${favs.length ? favs.map((t) => row(t, 'fav')).join('') : empty('Belum ada favorit — ketuk ★ di halaman token')}</div>`));
     } else if (tab === 'hot') {
       body.append(h('<div class="rowh" style="padding-top:12px"><span>Usia / Popularitas</span><span>1h Vol / Transaksi</span><span>MC / 1h%</span></div>'));
       body.append(h(`<div class="list">${hot().slice(0, 14).map((t) => row(t, 'hot')).join('')}</div>`));
     } else {
-      body.append(h(`<div class="tb" style="padding-top:12px"><button class="pill">${chainDot()} ▾</button><button class="pill">5m ▾</button><button class="pill">↓ Pengurutan Hot ▾</button><span class="sp"></span><button class="iconbtn">${ico('filter', 18)}</button></div>`));
-      body.append(h('<div class="rowh"><span>Usia / Pemegang / Viewing</span><span>Vol / Transaksi</span><span>MC / 5m%</span></div>'));
-      body.append(h(`<div class="list">${[...M.tokens.values()].sort((a, b) => Math.abs(change(b, 300)) - Math.abs(change(a, 300))).slice(0, 14).map((t) => row(t, 'trend')).join('')}</div>`));
+      body.append(h(`<div class="tb" style="padding-top:12px"><button class="pill" data-sel="chain">${chainDot()} ▾</button><button class="pill" data-sel="tage">${tage} ▾</button><button class="pill" data-sel="tsort">↓ Pengurutan ${SORTS[tsort][0]} ▾</button><span class="sp"></span><button class="iconbtn" data-sel="filter">${ico('filter', 18)}</button></div>`));
+      body.append(h('<div class="rowh"><span>Usia / Pemegang / Viewing</span><span>Vol / Transaksi</span><span>MC / ' + tage + '%</span></div>'));
+      body.append(h(`<div class="list">${[...M.tokens.values()].sort((a, b) => SORTS[tsort][1](a) - SORTS[tsort][1](b)).slice(0, 14).map((t) => row(t, 'trend')).join('')}</div>`));
     }
   };
   draw();
@@ -93,7 +96,9 @@ export function discover() {
     const r = e.target.closest('.trow'); if (r) return goToken(r.dataset.id);
     const s = e.target.closest('[data-sel]'); if (!s) return;
     if (s.dataset.sel === 'age') pickSheet({ title: 'Usia', value: age, options: ['1m', '5m', '1h', '6h', '24h'].map((v) => ({ v, l: v })), onPick: (v) => { age = v; draw(); }, closeLabel: '' });
-    if (s.dataset.sel === 'sort') pickSheet({ title: 'Urutkan', value: sort, options: [['saved', 'Time Saved'], ['created', 'Token Created Date'], ['liq', 'Liq'], ['price', 'Harga'], ['vol', 'Vol'], ['txs', 'Transaksi'], ['mc', 'MC'], ['c1', '1h%']].map(([v, l]) => ({ v, l })), onPick: (v) => { sort = v; }, closeLabel: 'Tutup' });
+    if (s.dataset.sel === 'tage') pickSheet({ title: 'Periode', value: tage, options: ['1m', '5m', '1h', '6h', '24h'].map((v) => ({ v, l: v })), onPick: (v) => { tage = v; draw(); }, closeLabel: '' });
+    if (s.dataset.sel === 'tsort') pickSheet({ title: 'Urutkan', value: tsort, options: ['hot', 'chg', 'vol', 'txs', 'mc', 'liq', 'created'].map((v) => ({ v, l: SORTS[v][0] })), onPick: (v) => { tsort = v; draw(); }, closeLabel: 'Tutup' });
+    if (s.dataset.sel === 'sort') pickSheet({ title: 'Urutkan', value: sort, options: [['saved', 'Time Saved'], ['created', 'Token Created Date'], ['liq', 'Liq'], ['price', 'Harga'], ['vol', 'Vol'], ['txs', 'Transaksi'], ['mc', 'MC'], ['c1', '1h%']].map(([v, l]) => ({ v, l })), onPick: (v) => { sort = v; draw(); }, closeLabel: 'Tutup' });
     if (s.dataset.sel === 'chain') chainSheet();
     if (s.dataset.sel === 'filter') filterSheet();
   });
@@ -206,6 +211,7 @@ const sigGen = () => {
 };
 export function track() {
   const el = h(`<div class="page"><div class="top" style="padding-bottom:0"><div style="flex:1;min-width:0" id="tt"></div><button class="iconbtn">${ico('search', 20)}</button></div><div class="scroll pad-nav" id="sc"></div></div>`);
+  { const sb = el.querySelector('.top > .iconbtn'); if (sb) sb.onclick = () => (location.hash = '#/temukan'); } // search lives on Temukan
   let tab = 'sig'; const sc = $('#sc', el);
   const tt = tabs([{ k: 'call', l: 'Callouts' }, { k: 'friends', l: 'Friends Feed' }, { k: 'wallet', l: 'Pelacak Dompet' }, { k: 'x', l: 'Pantau X' }, { k: 'sig', l: 'Sinyal' }], tab, { onChange: (k) => { tab = k; draw(); } });
   tt.style.padding = '0'; $('#tt', el).append(tt);
@@ -259,6 +265,7 @@ let TRADERS = null;
 export function trader() {
   TRADERS ||= fakeTraders(24);
   const el = h(`<div class="page"><div class="top" style="padding-bottom:0"><div style="flex:1;min-width:0" id="tt"></div><button class="iconbtn">${ico('search', 20)}</button></div><div class="scroll pad-nav" id="sc"></div></div>`);
+  { const sb = el.querySelector('.top > .iconbtn'); if (sb) sb.onclick = () => (location.hash = '#/temukan'); } // search lives on Temukan
   let tab = S.settings.traderTab || 'rank', per = '7d', ctab = 'sinyal', nsort = 'time'; const sc = $('#sc', el);
   const tt = tabs([{ k: 'rank', l: 'Peringkat' }, { k: 'follow', l: 'Ikuti' }, { k: 'note', l: 'Catatan' }, { k: 'copy', l: 'CopyTrade' }], tab, { onChange: (k) => { tab = k; S.settings.traderTab = k; save(); draw(); } }); tt.style.padding = '0'; $('#tt', el).append(tt);
   const draw = () => {

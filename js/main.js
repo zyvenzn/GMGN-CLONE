@@ -1,5 +1,5 @@
 // main.js — shell, router, bottom nav, theming
-import { S, save, start, on, M } from './core.js';
+import { S, save, flush, start, on, M, buy, sell } from './core.js';
 import { $, h, ico, toast, usd, stagger } from './ui.js';
 import * as feed from './pages/feed.js';
 import * as account from './pages/account.js';
@@ -73,6 +73,8 @@ function boot() {
     else toast(`${e.kind === 'TP' ? 'Take profit' : 'Stop loss'} ${e.t.sym} terpicu — +${e.sol.toFixed(3)} SOL`, e.kind === 'TP' ? 'ok' : 'err');
   });
   feed.startCopyBots();
-  window.__gm = { S, M, usd };
+  addEventListener('pagehide', flush); document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+  addEventListener('keydown', (e) => { if (e.key === 'Escape') { const w = [...document.querySelectorAll('.sheet-wrap')].pop(); w?.querySelector('.scrim')?.click(); } });
+  window.__gm = { S, M, usd, buy, sell }; // test hook
 }
 boot();

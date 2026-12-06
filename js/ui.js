@@ -5,30 +5,36 @@ export const h = (html) => { const t = document.createElement('template'); t.inn
 export const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
 // ---------- formatting ----------
+// compact formatter: rounds first, so 999.996 -> 1.00K and 999999 -> 1.00M (never "$1000.00")
+function compact(a, d, kd) {
+  const r = (x, k) => Number(x.toFixed(k));
+  if (r(a, d) < 1e3) return a.toFixed(d);
+  if (r(a / 1e3, kd) < 1e3) return (a / 1e3).toFixed(kd) + 'K';
+  if (r(a / 1e6, 2) < 1e3) return (a / 1e6).toFixed(2) + 'M';
+  return (a / 1e9).toFixed(2) + 'B';
+}
 export function usd(n, d = 2) {
-  const a = Math.abs(n), s = n < 0 ? '-' : '';
-  if (a >= 1e9) return s + '$' + (a / 1e9).toFixed(2) + 'B';
-  if (a >= 1e6) return s + '$' + (a / 1e6).toFixed(2) + 'M';
-  if (a >= 1e3) return s + '$' + (a / 1e3).toFixed(a >= 1e5 ? 1 : 2) + 'K';
-  return s + '$' + a.toFixed(d);
+  if (!Number.isFinite(n)) return '$0.00';
+  const a = Math.abs(n), s = n < 0 && Number(a.toFixed(d)) !== 0 ? '-' : '';
+  return s + '$' + compact(a, d, a >= 1e5 ? 1 : 2);
 }
 export function num(n, d = 2) {
-  const a = Math.abs(n), s = n < 0 ? '-' : '';
-  if (a >= 1e9) return s + (a / 1e9).toFixed(2) + 'B';
-  if (a >= 1e6) return s + (a / 1e6).toFixed(2) + 'M';
-  if (a >= 1e3) return s + (a / 1e3).toFixed(2) + 'K';
-  return s + a.toFixed(d);
+  if (!Number.isFinite(n)) return '0';
+  const a = Math.abs(n), s = n < 0 && Number(a.toFixed(d)) !== 0 ? '-' : '';
+  return s + compact(a, d, 2);
 }
 const SUB = '₀₁₂₃₄₅₆₇₈₉';
 export function price(n) { // $0.0₄1739 style
   if (n >= 1) return '$' + n.toFixed(2);
   if (n >= 0.01) return '$' + n.toFixed(4);
-  if (n <= 0) return '$0';
-  const e = Math.floor(-Math.log10(n)) - 1; const sig = Math.round(n * Math.pow(10, e + 4)).toString().slice(0, 4);
+  if (!(n > 0)) return '$0';
+  let e = Math.floor(-Math.log10(n)); let sig = Math.round(n * Math.pow(10, e + 4)); // e = zeros after the decimal point
+  if (sig >= 10000) { sig = 1000; e -= 1; } // rounding carried into a 5th digit
+  if (e < 2) return '$' + n.toFixed(4); sig = String(sig);
   return '$0.0' + String(e).split('').map((d) => SUB[+d]).join('') + sig;
 }
-export const pct = (n, d = 2) => (n >= 0 ? '+' : '') + n.toFixed(d) + '%';
-export const sol = (n, d = 4) => (Math.abs(n) < 1e-9 ? '0' : n.toFixed(d).replace(/0+$/, '').replace(/\.$/, ''));
+export const pct = (n, d = 2) => (Number.isFinite(n) ? (n >= 0 ? '+' : '') + n.toFixed(d) : '0.00') + '%';
+export const sol = (n, d = 4) => { if (!Number.isFinite(n)) return '0'; const f = n.toFixed(d); if (Number(f) === 0) return '0'; return f.includes('.') ? f.replace(/0+$/, '').replace(/\.$/, '') : f; };
 export function ago(ms) {
   const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
   if (s < 60) return s + 's'; if (s < 3600) return Math.floor(s / 60) + 'm'; if (s < 86400) return Math.floor(s / 3600) + 'h'; return Math.floor(s / 86400) + 'd';
@@ -128,7 +134,10 @@ export const empty = (msg = 'Tidak Ada Data') => `<div class="empty"><svg width=
 export function flash(el, dir) {
   if (!el || !dir) return; el.classList.remove('fu', 'fd'); void el.offsetWidth; el.classList.add(dir > 0 ? 'fu' : 'fd');
 }
-export function copy(text) { try { navigator.clipboard.writeText(text); } catch (e) { /* ignore */ } toast('Tersalin'); }
+export function copy(text) {
+  const ok = () => toast('Tersalin'), fail = () => toast('Gagal menyalin — izin clipboard ditolak', 'err');
+  try { navigator.clipboard.writeText(text).then(ok, () => { try { const t = document.createElement('textarea'); t.value = text; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); const r = document.execCommand('copy'); t.remove(); r ? ok() : fail(); } catch (e) { fail(); } }); } catch (e) { fail(); }
+}
 
 // ---------- motion helpers ----------
 const reduce = () => matchMedia('(prefers-reduced-motion: reduce)').matches;

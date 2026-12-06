@@ -1,5 +1,5 @@
 // token.js — token detail: chart, indicators, trading panel, info sheets
-import { S, M, save, on, candles, buy, sell, addOrder, cancelOrder, liqUsd, ageSec, change, priceUsd, short, fakeHolders, fakeTrades, fakeTraders, posValueSol, pnlSol, curPreset, curSellPreset, feesOf, rb58, rnd } from '../core.js';
+import { S, M, save, on, toggleFav, candles, buy, sell, addOrder, cancelOrder, liqUsd, ageSec, change, priceUsd, short, fakeHolders, fakeTrades, fakeTraders, posValueSol, pnlSol, curPreset, curSellPreset, feesOf, rb58, rnd } from '../core.js';
 import { Chart, OVERLAYS, SUBS } from '../chart.js';
 import { $, $$, h, ico, usd, num, pct, price, sol, ageStr, cls, avatar, sheet, pickSheet, tabs, toast, empty, flash, esc, copy, withPending, rollNumber, toggle, bindToggles } from '../ui.js';
 import { back } from '../main.js';
@@ -37,7 +37,7 @@ export function page({ id }) {
   // header actions
   const favOn = () => S.favs.includes(t.id);
   const paintFav = () => { $('#fav', el).style.color = favOn() ? 'var(--warn)' : ''; $('#fav svg', el).style.fill = favOn() ? 'currentColor' : 'none'; };
-  $('#fav', el).onclick = () => { favOn() ? S.favs.splice(S.favs.indexOf(t.id), 1) : S.favs.push(t.id); save(); paintFav(); toast(favOn() ? 'Ditambahkan ke Favorit' : 'Dihapus dari Favorit'); };
+  $('#fav', el).onclick = () => { const on = toggleFav(t); paintFav(); toast(on ? 'Ditambahkan ke Favorit' : 'Dihapus dari Favorit'); };
   $('#bell', el).onclick = (e) => { const b = e.currentTarget; b.dataset.on = b.dataset.on ? '' : '1'; b.style.color = b.dataset.on ? 'var(--acc)' : ''; toast(b.dataset.on ? 'Alert harga aktif' : 'Alert dimatikan'); };
   $('#sh', el).onclick = () => copy(location.href); $('#ca', el).onclick = () => copy(t.ca);
   $('#info', el).onclick = () => infoSheet(t); $('#info2', el).onclick = () => infoSheet(t);
@@ -150,7 +150,7 @@ export function page({ id }) {
       tp.innerHTML = head + `<div class="seg buy" id="sd"><button class="on" data-d="buy">Beli saat ≤</button><button data-d="sell">Jual saat ≥</button></div><label class="lbl">Target MC ($)</label><div class="field"><input id="lm" type="number" step="any" value="${Math.round(t.mc * 0.9)}"><em>USD</em></div><label class="lbl" id="la">Jumlah (SOL)</label><div class="field"><input id="amt" type="number" step="any" value="0.1"><em id="mu">SOL</em></div><button class="btn buy wide" id="go" style="margin-top:12px">Pasang order limit</button>`;
       let side = 'buy';
       $$('[data-d]', tp).forEach((b) => (b.onclick = () => { side = b.dataset.d; $$('[data-d]', tp).forEach((x) => x.classList.toggle('on', x === b)); $('#sd', tp).className = 'seg ' + side; $('#lm', tp).value = Math.round(t.mc * (side === 'buy' ? 0.9 : 1.5)); $('#la', tp).textContent = side === 'buy' ? 'Jumlah (SOL)' : 'Persentase (%)'; $('#mu', tp).textContent = side === 'buy' ? 'SOL' : '%'; $('#amt', tp).value = side === 'buy' ? 0.1 : 50; $('#go', tp).className = 'btn wide ' + side; }));
-      $('#go', tp).onclick = () => { const mc = +$('#lm', tp).value, amount = +$('#amt', tp).value; if (!(mc > 0 && amount > 0)) return toast('Isi target MC dan jumlah', 'err'); if (side === 'sell' && !(S.positions[t.id]?.qty > 0)) return toast('Anda belum memiliki token ini', 'err'); addOrder({ tid: t.id, side, mc, amount, cond: side === 'buy' ? '<=' : '>=' }); toast('Order limit dipasang', 'ok'); tab = 'orders'; mt.set('orders'); drawTab(); };
+      $('#go', tp).onclick = () => { const mc = +$('#lm', tp).value, amount = +$('#amt', tp).value; if (!(mc > 0 && amount > 0)) return toast('Isi target MC dan jumlah', 'err'); if (side === 'sell' && amount > 100) return toast('Jumlah jual maksimal 100%', 'err'); if (side === 'sell' && !(S.positions[t.id]?.qty > 0)) return toast('Anda belum memiliki token ini', 'err'); addOrder({ tid: t.id, side, mc, amount, cond: side === 'buy' ? '<=' : '>=' }); toast('Order limit dipasang', 'ok'); tab = 'orders'; mt.set('orders'); drawTab(); };
     }
     $('#pr', tp).onclick = () => import('./feed.js').then((m) => m.presetSheet(drawPanel));
     $('#wl', tp).onclick = () => pickSheet({ title: 'Pilih Dompet', value: S.settings.wallet, options: S.wallets.map((w) => ({ v: w.id, l: w.name, sub: short(w.addr) })), onPick: (v) => { S.settings.wallet = v; save(); }, closeLabel: 'Tutup' });
