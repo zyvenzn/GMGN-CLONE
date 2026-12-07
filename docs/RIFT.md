@@ -36,7 +36,7 @@ Tidak ada proyek Supabase RIFT yang dibuat otomatis (proyek APEX terpisah dan ti
 1. Buat proyek Supabase baru khusus RIFT (cek biaya/plan dulu).
 2. Terapkan migrasi: `supabase db push` (atau jalankan file di `supabase/migrations` berurutan).
 3. Auth: aktifkan email/password; atur konfirmasi email, rate limit, dan captcha sesuai kebutuhan.
-4. Isi `js/config.js`: `supabaseUrl` dan `supabaseAnonKey` (anon/publishable). Jangan commit service-role key.
+4. `js/config.js` sudah berisi URL + publishable key proyek GMGN-CLONE (publik by design). Jangan commit service-role key.
 5. Deploy folder ini sebagai situs statis.
 
 ## Menjalankan tes
@@ -49,3 +49,6 @@ npm run test:db       # akun, trading, keamanan, paritas JS<->SQL
 npm run test:ui       # E2E Chromium -> gateway tes -> Postgres (tests/support/gateway.mjs meniru kontrak Supabase; BUKAN produksi)
 ```
 Tes DB memakai shim `auth.users`/`auth.uid()` (`tests/db/auth-shim.sql`), bukan Supabase sungguhan: perilaku GoTrue/PostgREST/RLS nyata belum diuji di proyek Supabase.
+
+## Status Supabase
+Proyek Supabase `GMGN-CLONE` (ref `sesvnjyqnncycvfzdxzs`) berisi migrasi 0100-0500. Smoke test di proyek nyata (transaksi dibatalkan): saldo awal 1.000 (1 baris welcome_bonus), ensure_account berulang tidak menambah, buy 100 USDC -> fee 1, saldo 900, buy 5.000 -> `insufficient_balance`. Advisor keamanan: hanya peringatan yang disengaja (RPC `rift_*` dapat dipanggil `authenticated`).

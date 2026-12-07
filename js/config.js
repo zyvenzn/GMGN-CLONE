@@ -3,7 +3,8 @@
 // Untuk tes/otomasi, nilai dapat ditimpa lewat window.__RIFT_CONFIG__ sebelum modul dimuat.
 const injected = (typeof window !== 'undefined' && window.__RIFT_CONFIG__) || {};
 export const CONFIG = {
-  supabaseUrl: injected.supabaseUrl ?? '',
-  supabaseAnonKey: injected.supabaseAnonKey ?? '',
+  supabaseUrl: injected.supabaseUrl ?? 'https://sesvnjyqnncycvfzdxzs.supabase.co',
+  // Publishable key (publik by design; data dilindungi RLS). BUKAN service-role.
+  supabaseAnonKey: injected.supabaseAnonKey ?? 'sb_publishable_zojSOHcCQscjuBY_EGVPFQ_VTxFtVeN',
 };
 export const configured = () => /^https?:\/\//.test(CONFIG.supabaseUrl) && CONFIG.supabaseAnonKey.length > 20;

@@ -31,6 +31,7 @@ const balance = async (db_, email) => Number((await db_.pool.query(`select b.ava
 
 test('tanpa konfigurasi: layar setup, tidak crash', { skip: SKIP }, async () => {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }); const page = await ctx.newPage();
+  await page.addInitScript(() => { window.__RIFT_CONFIG__ = { supabaseUrl: '', supabaseAnonKey: '' }; }); // default repo sudah berisi proyek nyata
   await page.goto(gw.url + '/');
   assert.match(await page.textContent('body'), /belum dikonfigurasi/i);
   await ctx.close();
