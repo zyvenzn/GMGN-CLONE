@@ -1,5 +1,5 @@
 // feed.js — Temukan, Parit (Trenches), Lacak, Trader
-import { S, M, save, on, tokensByStage, stageOf, progress, liqUsd, ageSec, change, buy, deposit, rnd, rint, pick, rb58, short, PLATFORMS, HANDLES, QUOTES, fakeTraders, priceUsd, holdings } from '../core.js';
+import { S, M, save, on, tokensByStage, stageOf, progress, liqUsd, ageSec, change, buy, rnd, rint, pick, rb58, short, PLATFORMS, HANDLES, QUOTES, fakeTraders, priceUsd, holdings } from '../core.js';
 import { $, $$, h, ico, usd, num, pct, price, sol, ageStr, cls, avatar, chainDot, sheet, pickSheet, confirmSheet, tabs, toast, toggle, bindToggles, empty, flash, esc, copy } from '../ui.js';
 
 export const goToken = (id) => { location.hash = '#/token/' + id; };
@@ -7,14 +7,11 @@ const CHAINS = [['SOL', 'Solana'], ['BSC', 'BSC'], ['HOOD', 'Robinhood'], ['BASE
 
 export function openDeposit(after) {
   const s = sheet({
-    title: 'Setor (Simulasi)', body: `<p class="mut" style="margin:0 0 12px;font-size:12.5px">Ini adalah simulasi trading. Dana virtual gratis — tidak ada uang sungguhan yang dipakai.</p>
-    <div class="grid4" style="grid-template-columns:repeat(4,1fr)">${[1, 5, 10, 50].map((v) => `<button class="opt" data-v="${v}">${v} SOL</button>`).join('')}</div>
-    <label class="lbl">Jumlah kustom</label><div class="field"><input id="dp" type="number" min="0" step="any" placeholder="0.00" inputmode="decimal"><em>SOL</em></div>`,
-    foot: '<button class="btn lime wide go">Setor</button>',
+    title: 'Saldo Simulasi', body: `<p class="mut" style="margin:0 0 12px;font-size:13px;line-height:1.5">Akun Anda otomatis menerima <b>${S.startingBalance || 1000} USDC</b> simulasi satu kali saat mendaftar. Tidak ada setoran, klaim, atau top-up tambahan. Saldo disimpan di server dan tidak bisa diubah dari aplikasi.</p>
+    <div class="stat"><span>Saldo tersedia</span><b>${S.sol.toFixed(2)} USDC</b></div>`,
+    foot: '<button class="btn lime wide go">Mengerti</button>',
   });
-  let amt = 10; s.qa('.opt').forEach((b) => { b.classList.toggle('on', +b.dataset.v === 10); b.onclick = () => { amt = +b.dataset.v; s.q('#dp').value = ''; s.qa('.opt').forEach((x) => x.classList.toggle('on', x === b)); }; });
-  s.q('#dp').oninput = (e) => { amt = +e.target.value; s.qa('.opt').forEach((x) => x.classList.remove('on')); };
-  s.q('.go').onclick = () => { if (!(amt > 0)) return toast('Masukkan jumlah yang valid', 'err'); deposit(amt); toast(`Berhasil menyetor ${amt} SOL (simulasi)`, 'ok'); s.close(); after && after(); };
+  s.q('.go').onclick = () => { s.close(); after && after(); };
 }
 
 // ---------------- shared token pieces ----------------
@@ -67,7 +64,7 @@ export function discover() {
   const body = h('<div></div>');
   const heroBox = h('<div></div>');
   const renderHero = () => {
-    heroBox.innerHTML = S.deposited > 0 ? '' : `<div class="hero"><div class="vault"></div><h2>Setoran Pertama</h2><p>Setor dana untuk mulai trading</p><button class="btn lime wide" data-dep>Setor</button></div>
+    heroBox.innerHTML = S.trades.length ? '' : `<div class="hero"><div class="vault"></div><h2>Saldo Awal Siap</h2><p>${S.sol.toFixed(2)} USDC simulasi sudah ada di akun Anda. Mulai trading sekarang.</p><button class="btn lime wide" data-dep>Lihat Saldo</button></div>
     <div class="insight"><div><b>GMGN Insights Delivered!</b><span>View Today's Alpha!</span></div>${ico('doc', 26)}</div>`;
     const d = $('[data-dep]', heroBox); if (d) d.onclick = () => openDeposit(() => { renderHero(); });
   };
@@ -177,9 +174,8 @@ export function trenches() {
   lst.addEventListener('click', (e) => {
     const c = e.target.closest('.tcard'); if (!c) return; const t = M.tokens.get(c.dataset.id); if (!t) return;
     if (e.target.closest('[data-q]')) {
-      const b = e.target.closest('[data-q]'), r = buy(t, S.settings.quick);
-      if (r.ok) { b.classList.add('done'); b.innerHTML = ico('check', 14) + 'Dibeli'; setTimeout(() => { b.classList.remove('done'); b.innerHTML = ico('bolt', 13) + `<span>${S.settings.quick}</span>`; }, 1200); toast(`Beli ${t.sym}: ${S.settings.quick} SOL @ ${usd(t.mc)}`, 'ok'); }
-      else { toast(r.err, 'err'); if (r.deposit) openDeposit(); }
+      const b = e.target.closest('[data-q]'); b.disabled = true;
+      buy(t, S.settings.quick).then((r) => { b.disabled = false; quickDone(b, t, r); });
       return;
     }
     goToken(t.id);
@@ -189,7 +185,7 @@ export function trenches() {
   $('#fl', el).onclick = () => filterSheet(() => { lst.innerHTML = ''; lst.dataset.ready = ''; draw(); });
   $('#chn', el).onclick = () => chainSheet(); $('#srch', el).onclick = () => (location.hash = '#/temukan');
   $('#fb', el).onclick = () => (location.hash = '#/you');
-  $('#qa', el).onclick = () => { const o = S.settings.buyAmts; pickSheet({ title: 'Jumlah Beli Cepat', value: String(S.settings.quick), options: o.map((v) => ({ v: String(v), l: v + ' SOL' })), onPick: (v) => { S.settings.quick = +v; save(); $('#qv', el).textContent = v; lst.innerHTML = ''; lst.dataset.ready = ''; draw(); }, closeLabel: 'Tutup' }); };
+  $('#qa', el).onclick = () => { const o = S.settings.buyAmts; pickSheet({ title: 'Jumlah Beli Cepat', value: String(S.settings.quick), options: o.map((v) => ({ v: String(v), l: v + ' USDC' })), onPick: (v) => { S.settings.quick = +v; save(); $('#qv', el).textContent = v; lst.innerHTML = ''; lst.dataset.ready = ''; draw(); }, closeLabel: 'Tutup' }); };
   $('#pre', el).onclick = () => presetSheet(() => { $('#pre', el).innerHTML = `${S.settings.preset} <span class="up">●</span> ▾`; });
   const offT = on('tick', draw), offS = on('spawn', () => {}), offP = on('portfolio', draw);
   // draggable float ball
@@ -278,7 +274,13 @@ function copySheet(tr) {
   s.qa('[data-c]').forEach((c) => (c.onclick = () => c.classList.toggle('on')));
   s.q('.go').onclick = () => { const amt = +s.q('#ca').value; if (!(amt > 0)) return toast('Masukkan jumlah valid', 'err'); (S.copies ||= []).push({ name: tr.name, hue: tr.hue, amt, n: 0 }); save(); toast(`Meniru ${tr.name} — ${amt} SOL / transaksi`, 'ok'); s.close(); };
 }
+function quickDone(b, t, r) {
+  if (r.ok) { b.classList.add('done'); b.innerHTML = ico('check', 14) + 'Dibeli'; setTimeout(() => { b.classList.remove('done'); b.innerHTML = ico('bolt', 13) + `<span>${S.settings.quick}</span>`; }, 1200); toast(`Beli ${t.sym}: ${S.settings.quick} USDC @ ${usd(t.mc)}`, 'ok'); }
+  else toast(r.err, 'err');
+}
+
 export function startCopyBots() {
+  return; // CopyTrade otomatis dinonaktifkan: tidak ada sumber trader nyata di simulasi ini.
   setInterval(() => {
     (S.copies || []).forEach((c) => { if (Math.random() < 0.12) { const arr = tokensByStage(pick(['new', 'soon'])); const t = pick(arr); if (!t) return; const r = buy(t, c.amt); if (r.ok) { c.n++; save(); toast(`CopyTrade ${c.name}: beli ${t.sym} ${c.amt} SOL`, 'ok'); } } });
   }, 5000);

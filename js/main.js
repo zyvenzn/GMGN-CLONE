@@ -1,5 +1,7 @@
 // main.js — shell, router, bottom nav, theming
-import { S, save, start, on, M } from './core.js';
+import { S, save, start, stop, on, M, clearPortfolio } from './core.js';
+import { restore, onAuth, hasSession, isConfigured } from './api.js';
+import { authScreen, setupNeeded } from './pages/auth.js';
 import { $, h, ico, toast, usd } from './ui.js';
 import * as feed from './pages/feed.js';
 import * as account from './pages/account.js';
@@ -50,23 +52,42 @@ function route() {
   else if (a === 'token') mount(token.page, { id: b }, anim);
   else if (a === 'settings') mount(account.settings, P, anim);
   else if (a === 'rewards') mount(account.rewards, P, anim);
-  else if (a === 'withdraw') mount(account.withdraw, P, anim);
   else location.hash = '#/temukan';
 }
 
-function boot() {
-  applyTheme(); start();
-  const app = $('#app');
+let booted = false;
+function showAuth() {
+  stop(); clearPortfolio(); booted = false;
+  const app = $('#app'); app.innerHTML = '';
+  app.appendChild(authScreen(() => enter()));
+}
+async function enter() {
+  const app = $('#app'); app.innerHTML = '<div class="page" style="display:grid;place-items:center"><small class="mut">Memuat akun simulasi…</small></div>';
+  try { await start(); } catch (e) { if (!hasSession()) return showAuth(); }
   app.innerHTML = '';
+  boot();
+}
+
+function boot() {
+  if (booted) return; booted = true;
+  applyTheme();
+  const app = $('#app');
   app.appendChild(h(`<nav class="nav" id="nav" aria-label="Navigasi utama">${TABS.map((t) => `<a href="#/${t.k}" data-k="${t.k}">${NAVI[t.i]}<span>${t.l}</span></a>`).join('')}</nav>`));
+  app.appendChild(h('<div class="simtag" style="position:fixed;top:6px;right:8px;z-index:50;font-size:10px;letter-spacing:.6px;opacity:.7;pointer-events:none">SIMULASI · USDC virtual</div>'));
   window.addEventListener('hashchange', () => { hist++; route(); });
   route(); hist = 0;
   matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', applyTheme);
   on('auto', (e) => {
     if (e.kind === 'LIMIT') toast(e.ok ? `Order limit ${e.side === 'buy' ? 'beli' : 'jual'} ${e.t.sym} terisi` : `Order limit gagal: ${e.err}`, e.ok ? 'ok' : 'err');
-    else toast(`${e.kind === 'TP' ? 'Take profit' : 'Stop loss'} ${e.t.sym} terpicu — +${e.sol.toFixed(3)} SOL`, e.kind === 'TP' ? 'ok' : 'err');
+    else toast(`${e.kind === 'TP' ? 'Take profit' : 'Stop loss'} ${e.t.sym} terpicu — +${e.sol.toFixed(2)} USDC`, e.kind === 'TP' ? 'ok' : 'err');
   });
-  feed.startCopyBots();
-  window.__gm = { S, M, usd };
+  on('session-expired', () => { toast('Sesi berakhir. Silakan masuk lagi.', 'err'); setTimeout(showAuth, 600); });
 }
-boot();
+
+(async function init() {
+  applyTheme();
+  if (!isConfigured()) { $('#app').innerHTML = ''; $('#app').appendChild(setupNeeded()); return; }
+  onAuth((s) => { if (!s && booted) showAuth(); });
+  await restore();
+  if (hasSession()) enter(); else showAuth();
+})();
