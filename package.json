@@ -1,0 +1,16 @@
+{
+  "name": "rift",
+  "version": "0.1.0",
+  "private": true,
+  "description": "RIFT — simulasi trading kripto berbasis akun (dana virtual, bukan uang sungguhan)",
+  "type": "module",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 \"tests/**/*.test.mjs\"",
+    "test:market": "node --test tests/market.test.mjs",
+    "test:db": "node --test --test-concurrency=1 \"tests/db/*.test.mjs\"",
+    "test:ui": "node --test tests/ui.test.mjs"
+  },
+  "devDependencies": {
+    "pg": "^8.23.1"
+  }
+}
