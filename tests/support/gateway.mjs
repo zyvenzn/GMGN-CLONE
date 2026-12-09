@@ -17,7 +17,7 @@ export function startGateway(pool) {
     access.set(a, { uid, email }); refresh.set(r, { uid, email });
     return { access_token: a, refresh_token: r, expires_in: 3600, expires_at: Math.floor(Date.now() / 1000) + 3600, user: { id: uid, email } };
   };
-  const stats = { rpc: {}, expireNext: false };
+  const stats = { rpc: {}, expireNext: false, hideRpc: new Set(), failRpc: new Set() }; // hideRpc: seperti PostgREST saat fungsi belum ada (PGRST202); failRpc: 503 sementara
   const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
   const body = (req) => new Promise((ok) => { let d = ''; req.on('data', (c) => (d += c)); req.on('end', () => { try { ok(d ? JSON.parse(d) : {}); } catch { ok({}); } }); });
 
@@ -50,7 +50,10 @@ export function startGateway(pool) {
         if (!who || stats.expireNext) { stats.expireNext = false; if (who) access.delete(tok); return json(res, 401, { message: 'JWT expired' }); }
         if (url.pathname.startsWith('/rest/v1/rpc/')) {
           const fn = url.pathname.split('/').pop();
-          if (!/^rift_(buy|sell|get_state|ensure_account|server_time)$/.test(fn)) return json(res, 404, { message: 'not found' });
+          if (!/^rift_(buy|sell|get_state|ensure_account|server_time|watch_(get|create_group|rename_group|delete_group|set_item|import))$/.test(fn) || stats.hideRpc.has(fn)) {
+            return json(res, 404, { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` });
+          }
+          if (stats.failRpc.has(fn)) return json(res, 503, { message: 'service unavailable' });
           const b = await body(req); const keys = Object.keys(b);
           if (!keys.every((k) => /^p_[a-z_]+$/.test(k))) return json(res, 400, { message: 'bad args' });
           stats.rpc[fn] = (stats.rpc[fn] || 0) + 1;

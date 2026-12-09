@@ -1,6 +1,8 @@
 // token.js — token detail: chart, indicators, trading panel, info sheets
 import { S, M, save, on, tokenById, FEE_PCT, candles, buy, sell, addOrder, cancelOrder, liqUsd, ageSec, change, priceUsd, short, fakeHolders, fakeTrades, fakeTraders, posValueUsdc, pnlUsdc, curPreset, curSellPreset, feesOf, rb58, rnd } from '../core.js';
 import { Chart, OVERLAYS, SUBS } from '../chart.js';
+import { isWatched, loadWatch } from '../watchlist.js';
+import { collectionSheet } from './watch-ui.js';
 import { $, $$, h, ico, usd, num, pct, price, amt, ageStr, cls, avatar, sheet, pickSheet, tabs, toast, empty, flash, esc, copy } from '../ui.js';
 import { back } from '../main.js';
 import { openDeposit } from './feed.js';
@@ -35,9 +37,10 @@ export function page({ id }) {
   let marks = () => S.trades.filter((x) => x.tid === t.id).map((x) => ({ t: Math.floor(x.at / 1000), side: x.side }));
 
   // header actions
-  const favOn = () => S.favs.includes(t.id);
+  const favOn = () => isWatched(t.id);
   const paintFav = () => { $('#fav', el).style.color = favOn() ? 'var(--warn)' : ''; $('#fav svg', el).style.fill = favOn() ? 'currentColor' : 'none'; };
-  $('#fav', el).onclick = () => { favOn() ? S.favs.splice(S.favs.indexOf(t.id), 1) : S.favs.push(t.id); save(); paintFav(); toast(favOn() ? 'Ditambahkan ke Favorit' : 'Dihapus dari Favorit'); };
+  $('#fav', el).onclick = () => collectionSheet(t, paintFav);
+  loadWatch().then(paintFav);
   $('#bell', el).onclick = (e) => { const b = e.currentTarget; b.dataset.on = b.dataset.on ? '' : '1'; b.style.color = b.dataset.on ? 'var(--acc)' : ''; toast(b.dataset.on ? 'Alert harga aktif' : 'Alert dimatikan'); };
   $('#sh', el).onclick = () => copy(location.href); $('#ca', el).onclick = () => copy(t.ca);
   $('#info', el).onclick = () => infoSheet(t); $('#info2', el).onclick = () => infoSheet(t);

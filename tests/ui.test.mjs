@@ -167,3 +167,90 @@ test('pengaturan lokal lama (SOL: quick 0.01, prio/tip) dimigrasi ke USDC; beli 
   assert.equal(page.errors.length, 0, page.errors.join('\n'));
   await ctx.close();
 });
+
+// ---------------- Watchlist (Fase 1.2) ----------------
+const WATCH_FNS = ['rift_watch_get', 'rift_watch_create_group', 'rift_watch_rename_group', 'rift_watch_delete_group', 'rift_watch_set_item', 'rift_watch_import'];
+const tokenN = async (back = 5) => Number((await db.pool.query('select rift_private.latest_token_no(rift_private.now_epoch()) - $1::int as n', [back])).rows[0].n);
+const watchRows = async (email) => (await db.pool.query(`select i.token_no::int tok, i.remark, g.name from rift_watch_items i join rift_watch_groups g on g.id=i.group_id join rift_accounts a on a.id=i.account_id join auth.users u on u.id=a.user_id where u.email=$1 order by tok, g.name`, [email])).rows;
+const lsWatch = (page) => page.evaluate(() => { const o = JSON.parse(localStorage.getItem('gmgn-clone-sim-v1') || '{}'); return o.watchLocal || null; });
+const starSheet = async (page, n, { remark, newGroup } = {}) => {
+  await page.goto(gw.url + `/#/token/t${n}`); await page.waitForSelector('#fav');
+  await page.click('#fav'); await page.waitForSelector('#cs [data-g]');
+  if (newGroup) { await page.click('#gnew'); await page.fill('#gn', newGroup); await page.click('#gok'); await page.waitForFunction((g) => [...document.querySelectorAll('#cs [data-g]')].some((e) => e.textContent.includes(g)), newGroup); }
+  if (remark !== undefined) await page.fill('#rm', remark);
+  await page.click('.sheet-f .o'); await page.waitForTimeout(500);
+};
+
+test('watchlist (server): koleksi + grup baru + remark tersimpan di DB, tampil di tab Favorit, tahan refresh', { skip: SKIP }, async () => {
+  gw.stats.hideRpc.clear(); gw.stats.failRpc.clear();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }); const page = await newPage(ctx);
+  await signup(page, 'w1@t.io'); const n = await tokenN();
+  await starSheet(page, n, { remark: 'pantau terus', newGroup: 'Scalp' });
+  const rows = await watchRows('w1@t.io');
+  assert.deepEqual(rows.map((r) => [r.tok, r.remark, r.name]), [[n, 'pantau terus', 'Default'], [n, 'pantau terus', 'Scalp']]);
+  assert.equal(await lsWatch(page), null, 'mode server tidak boleh menulis watchlist lokal');
+  await page.reload(); await page.waitForSelector('#fav');
+  await page.waitForFunction(() => /^currentcolor$/i.test(document.querySelector('#fav svg')?.style.fill));
+  await page.goto(gw.url + '/#/temukan'); await page.waitForSelector(`.trow[data-id="t${n}"]`);
+  assert.match(await page.textContent('#sc, body'), /pantau terus/);
+  await page.click('[data-wg]:not([data-wg=""]) >> nth=1'); // chip Scalp
+  await page.waitForSelector(`.trow[data-id="t${n}"]`);
+  // hapus dari semua grup lewat sheet: lepas centang semua lalu simpan
+  await page.goto(gw.url + `/#/token/t${n}`); await page.waitForSelector('#fav');
+  await page.click('#fav'); await page.waitForSelector('#cs [data-g]');
+  for (let i = 0; i < 2; i++) await page.locator('#cs [data-g]').nth(i).click(); // sheet digambar ulang tiap klik
+  await page.click('.sheet-f .o'); await page.waitForTimeout(600);
+  assert.equal((await watchRows('w1@t.io')).length, 0);
+  await page.waitForFunction(() => document.querySelector('#fav svg')?.style.fill !== 'currentcolor');
+  assert.equal(page.errors.length, 0, page.errors.join('\n'));
+  await ctx.close();
+});
+
+test('watchlist (fallback lokal): RPC belum ada -> tersimpan lokal; backend kembali -> TIDAK menimpa/menyinkron otomatis; impor eksplisit hanya menambah', { skip: SKIP }, async () => {
+  gw.stats.hideRpc = new Set(WATCH_FNS);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }); const page = await newPage(ctx);
+  await signup(page, 'w2@t.io'); const a = await tokenN(5), b = await tokenN(6);
+  await starSheet(page, a, { remark: 'lokal A' });
+  await starSheet(page, b, { remark: 'lokal B' });
+  assert.equal((await watchRows('w2@t.io')).length, 0, 'DB harus kosong saat backend belum mendukung');
+  const l1 = await lsWatch(page); const items1 = Object.values(l1)[0].items;
+  assert.deepEqual(items1.map((i) => [i.tok, i.remark]).sort(), [[a, 'lokal A'], [b, 'lokal B']].sort());
+  await page.goto(gw.url + '/#/temukan'); await page.waitForSelector(`.trow[data-id="t${a}"]`);
+  assert.match(await page.textContent('body'), /disimpan di perangkat ini/);
+
+  // Backend kembali. Server sudah punya data untuk token A (remark berbeda).
+  gw.stats.hideRpc = new Set();
+  const uidRow = (await db.pool.query(`select u.id from auth.users u where u.email='w2@t.io'`)).rows[0].id;
+  await db.pool.query(`select set_config('request.jwt.claim.sub', $1, false)`, [uidRow]);
+  await page.reload(); await page.waitForSelector('[data-wmanage]');           // server mode: grup server muncul
+  await db.pool.query(`insert into rift_watch_items(group_id, account_id, token_no, remark)
+    select g.id, g.account_id, $1, 'remark server' from rift_watch_groups g join rift_accounts a on a.id=g.account_id where a.user_id=$2 and g.is_default`, [a, uidRow]);
+  await page.reload(); await page.waitForSelector('[data-wimp]');
+  assert.equal((await watchRows('w2@t.io')).length, 1, 'tidak ada sinkron otomatis: hanya baris server yang ada');
+  assert.deepEqual(await lsWatch(page), l1, 'data lokal tidak boleh berubah/terhapus');
+  assert.equal(await page.locator(`.trow[data-id="t${b}"]`).count(), 0, 'tampilan mengikuti server, bukan data lokal');
+
+  await page.click('[data-wimp]'); await page.waitForFunction(() => !document.querySelector('[data-wimp]'));
+  const rows = await watchRows('w2@t.io');
+  assert.deepEqual(rows.map((r) => [r.tok, r.remark]).sort(), [[a, 'remark server'], [b, 'lokal B']].sort()); // A tidak ditimpa, B ditambah
+  assert.deepEqual(await lsWatch(page), l1, 'data lokal dipertahankan sebagai cadangan setelah impor');
+  assert.equal(page.errors.length, 0, page.errors.join('\n'));
+  await ctx.close();
+});
+
+test('watchlist (backend error sementara): tidak ada tulis lokal yang bisa bercabang; pulih setelah coba lagi', { skip: SKIP }, async () => {
+  gw.stats.hideRpc = new Set(); gw.stats.failRpc = new Set(['rift_watch_get']);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }); const page = await newPage(ctx);
+  await signup(page, 'w3@t.io'); const n = await tokenN();
+  await page.goto(gw.url + '/#/temukan'); await page.waitForSelector('[data-wretry]');
+  await page.click('[data-wretry]'); await page.waitForTimeout(500);
+  assert.ok(await page.locator('[data-wretry]').count(), 'masih gagal -> tombol coba lagi tetap ada');
+  await page.goto(gw.url + `/#/token/t${n}`); await page.waitForSelector('#fav');
+  await page.click('#fav'); await page.waitForTimeout(600);
+  assert.equal(await page.locator('#cs').count(), 0, 'sheet tidak boleh terbuka saat watchlist tidak termuat');
+  assert.equal(await lsWatch(page), null);
+  assert.equal((await watchRows('w3@t.io')).length, 0);
+  gw.stats.failRpc = new Set();
+  await page.goto(gw.url + '/#/temukan'); await page.waitForSelector('[data-wmanage]'); // pulih otomatis saat dibuka lagi
+  await ctx.close();
+});

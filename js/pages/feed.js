@@ -1,5 +1,7 @@
 // feed.js — Temukan, Parit (Trenches), Lacak, Trader
-import { S, M, FEE_PCT, save, on, tokensByStage, stageOf, progress, liqUsd, ageSec, change, buy, rnd, rint, pick, rb58, short, PLATFORMS, HANDLES, QUOTES, fakeTraders, priceUsd, holdings } from '../core.js';
+import { S, M, FEE_PCT, tokenById, save, on, tokensByStage, stageOf, progress, liqUsd, ageSec, change, buy, rnd, rint, pick, rb58, short, PLATFORMS, HANDLES, QUOTES, fakeTraders, priceUsd, holdings } from '../core.js';
+import { W, loadWatch, watchTokens, importPending, importLocal, dismissImport, localSummary } from '../watchlist.js';
+import { manageGroupsSheet } from './watch-ui.js';
 import { $, $$, h, ico, usd, num, pct, price, amt, ageStr, cls, avatar, chainDot, sheet, pickSheet, confirmSheet, tabs, toast, toggle, bindToggles, empty, flash, esc, copy } from '../ui.js';
 
 export const goToken = (id) => { location.hash = '#/token/' + id; };
@@ -59,7 +61,7 @@ function syncList(box, list, mk, patch) {
 // ---------------- Temukan ----------------
 export function discover() {
   const el = h('<div class="page"><div class="search"><button class="iconbtn" aria-label="Pengaturan" data-go="#/settings">' + ico('gear', 22) + '</button><label class="box">' + ico('search', 16) + '<input id="q" placeholder="🔥 Cari token / CA / nama" autocomplete="off"></label></div><div class="scroll pad-nav" id="sc"></div></div>');
-  const sc = $('#sc', el); let tab = 'fav', sort = 'saved', age = '1h';
+  const sc = $('#sc', el); let tab = 'fav', sort = 'saved', age = '1h', wg = '';
   const hot = () => [...M.tokens.values()].sort((a, b) => b.views * 5 + b.txs - (a.views * 5 + a.txs));
   const body = h('<div></div>');
   const heroBox = h('<div></div>');
@@ -80,11 +82,14 @@ export function discover() {
   const draw = () => {
     body.innerHTML = '';
     if (tab === 'fav') {
-      body.append(h(`<div class="tb" style="padding-top:12px"><button class="pill" data-sel="chain">${chainDot()} ▾</button><button class="chip on">Semua</button><button class="chip">Default</button><span class="sp"></span></div>`));
+      const chips = W.mode === 'server' || W.mode === 'local' ? `<button class="chip ${wg ? '' : 'on'}" data-wg="">Semua</button>${W.groups.map((g) => `<button class="chip ${wg === g.id ? 'on' : ''}" data-wg="${g.id}">${esc(g.name)}</button>`).join('')}<button class="iconbtn" data-wmanage aria-label="Kelola grup">${ico('gear', 16)}</button>` : '';
+      body.append(h(`<div class="tb" style="padding-top:12px"><button class="pill" data-sel="chain">${chainDot()} ▾</button>${chips}<span class="sp"></span></div>`));
+      if (W.mode === 'local') body.append(h('<div class="mut" style="padding:4px 14px;font-size:12px">Watchlist disimpan di perangkat ini (server belum mendukung watchlist).</div>'));
+      if (importPending()) { const n = localSummary().items; body.append(h(`<div class="opbox" style="margin:6px 14px"><small>Ada ${n} item watchlist tersimpan di perangkat ini. Impor ke akun? Data akun tidak akan dihapus atau ditimpa.</small><div class="row2" style="margin-top:8px"><button class="btn white sm" data-wimp>Impor</button><button class="btn ghost sm" data-wskip>Abaikan</button></div></div>`)); }
       body.append(h(`<div class="tb"><button class="pill" data-sel="age">${age} ▾</button><button class="pill" data-sel="sort">↓ Pengurutan Time Saved ▾</button><span class="sp"></span><button class="iconbtn" data-sel="filter">${ico('filter', 18)}</button></div>`));
-      const favs = S.favs.map((id) => M.tokens.get(id)).filter(Boolean);
+      const favs = watchTokens(wg).map((w) => ({ t: tokenById(w.id), remark: w.remark })).filter((x) => x.t);
       body.append(h('<div class="rowh"><span>Usia / Liq</span><span>Vol / Transaksi</span><span>MC / 1h%</span></div>'));
-      body.append(h(`<div class="list" id="favl">${favs.length ? favs.map((t) => row(t, 'fav')).join('') : empty('Belum ada favorit — ketuk ★ di halaman token')}</div>`));
+      body.append(h(`<div class="list" id="favl">${favs.length ? favs.map((x) => row(x.t, 'fav') + (x.remark ? `<div class="mut" style="padding:0 14px 6px 70px;font-size:11.5px">📝 ${esc(x.remark)}</div>` : '')).join('') : W.mode === 'error' ? `<div style="padding:18px;text-align:center"><small class="mut">Watchlist gagal dimuat.</small><br><button class="btn ghost sm" data-wretry>Coba lagi</button></div>` : W.mode === 'unknown' ? empty('Memuat watchlist…') : empty('Belum ada token — ketuk ★ di halaman token')}</div>`));
     } else if (tab === 'hot') {
       body.append(h('<div class="rowh" style="padding-top:12px"><span>Usia / Popularitas</span><span>1h Vol / Transaksi</span><span>MC / 1h%</span></div>'));
       body.append(h(`<div class="list">${hot().slice(0, 14).map((t) => row(t, 'hot')).join('')}</div>`));
@@ -98,6 +103,11 @@ export function discover() {
   el.addEventListener('click', (e) => {
     const go = e.target.closest('[data-go]'); if (go) return (location.hash = go.dataset.go);
     const r = e.target.closest('.trow'); if (r) return goToken(r.dataset.id);
+    const wgb = e.target.closest('[data-wg]'); if (wgb) { wg = wgb.dataset.wg; return draw(); }
+    if (e.target.closest('[data-wmanage]')) return manageGroupsSheet(() => { if (wg && !W.groups.some((g) => g.id === wg)) wg = ''; draw(); });
+    if (e.target.closest('[data-wretry]')) return loadWatch(true);
+    if (e.target.closest('[data-wskip]')) return dismissImport();
+    if (e.target.closest('[data-wimp]')) return importLocal().then((r) => toast(`Diimpor: ${r.added} item (dilewati ${r.skipped})`, 'ok'), (er) => toast(er.message, 'err'));
     const s = e.target.closest('[data-sel]'); if (!s) return;
     if (s.dataset.sel === 'age') pickSheet({ title: 'Usia', value: age, options: ['1m', '5m', '1h', '6h', '24h'].map((v) => ({ v, l: v })), onPick: (v) => { age = v; draw(); }, closeLabel: '' });
     if (s.dataset.sel === 'sort') pickSheet({ title: 'Urutkan', value: sort, options: [['saved', 'Time Saved'], ['created', 'Token Created Date'], ['liq', 'Liq'], ['price', 'Harga'], ['vol', 'Vol'], ['txs', 'Transaksi'], ['mc', 'MC'], ['c1', '1h%']].map(([v, l]) => ({ v, l })), onPick: (v) => { sort = v; }, closeLabel: 'Tutup' });
@@ -111,8 +121,10 @@ export function discover() {
     const res = [...M.tokens.values()].filter((t) => t.sym.toLowerCase().includes(v) || t.name.toLowerCase().includes(v) || t.ca.toLowerCase().includes(v));
     sc.innerHTML = `<div class="list" style="padding-top:8px">${res.length ? res.map((t) => row(t, 'hot')).join('') : empty('Token tidak ditemukan')}</div>`;
   });
-  const off = on('tick', (n) => { if (n % 3 === 0 && !document.activeElement?.matches?.('#q')) { if (tab !== 'fav') draw(); } });
-  return { el, destroy: off };
+  const off0 = on('tick', (n) => { if (n % 3 === 0 && !document.activeElement?.matches?.('#q')) { if (tab !== 'fav') draw(); } });
+  const offW = on('watch', () => { if (tab === 'fav' && !$('#q', el).value.trim()) draw(); });
+  loadWatch();
+  return { el, destroy: () => { off0(); offW(); } };
 }
 
 function chainSheet(multi = true) {

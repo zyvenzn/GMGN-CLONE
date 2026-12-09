@@ -20,6 +20,15 @@ const ERR = {
   slippage_exceeded: 'Harga bergerak melebihi batas slippage — coba lagi atau naikkan slippage',
   rug_pull_in_progress: 'Pool ditarik (rug pull) — jual tidak dapat dieksekusi',
   rate_limited: 'Terlalu banyak permintaan, coba sesaat lagi',
+  group_exists: 'Nama grup sudah dipakai.',
+  group_limit: 'Maksimal 20 grup.',
+  default_group: 'Grup Default tidak bisa diubah atau dihapus.',
+  group_not_found: 'Grup tidak ditemukan.',
+  invalid_group: 'Grup tidak valid.',
+  invalid_group_name: 'Nama grup harus 1–30 karakter tanpa karakter kontrol.',
+  invalid_remark: 'Remark maksimal 100 karakter tanpa karakter kontrol.',
+  watch_limit: 'Watchlist penuh (maksimal 500 item).',
+  invalid_import: 'Data impor tidak valid.',
 };
 export class ApiError extends Error {
   constructor(code, message, status) { super(message); this.code = code; this.status = status || 0; }
@@ -47,7 +56,7 @@ async function raw(path, { method = 'GET', body, token, headers = {} } = {}) {
 }
 function parseError(res, data) {
   const msg = String(data?.message || data?.msg || data?.error_description || data?.error || res.statusText || 'Kesalahan');
-  const code = Object.keys(ERR).find((c) => msg.includes(c)) || data?.error_code || '';
+  const code = Object.keys(ERR).find((c) => msg.includes(c)) || data?.error_code || data?.code || '';
   return new ApiError(code, ERR[code] || msg, res.status);
 }
 

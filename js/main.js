@@ -6,6 +6,7 @@ import { $, h, ico, toast, usd } from './ui.js';
 import * as feed from './pages/feed.js';
 import * as account from './pages/account.js';
 import * as token from './pages/token.js';
+import { loadWatch, resetWatch } from './watchlist.js';
 
 export const TABS = [
   { k: 'temukan', l: 'Temukan', i: 'compass' }, { k: 'parit', l: 'Parit', i: 'cup' }, { k: 'lacak', l: 'Lacak', i: 'diamond' }, { k: 'trader', l: 'Trader', i: 'grid' }, { k: 'you', l: 'You', i: 'orb' },
@@ -57,13 +58,14 @@ function route() {
 
 let booted = false;
 function showAuth() {
-  stop(); clearPortfolio(); booted = false;
+  stop(); clearPortfolio(); resetWatch(); booted = false;
   const app = $('#app'); app.innerHTML = '';
   app.appendChild(authScreen(() => enter()));
 }
 async function enter() {
   const app = $('#app'); app.innerHTML = '<div class="page" style="display:grid;place-items:center"><small class="mut">Memuat akun simulasi…</small></div>';
   try { await start(); } catch (e) { if (!hasSession()) return showAuth(); }
+  loadWatch(); // tidak diblokir: layar tetap tampil bila watchlist gagal dimuat
   app.innerHTML = '';
   boot();
 }
