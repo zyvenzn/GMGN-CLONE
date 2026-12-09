@@ -22,7 +22,7 @@ export function profile() {
     const unreal = holdings().reduce((a, p) => a + posValueUsdc(p) - (p.invested - p.sold), 0), wins = positions().filter((p) => pnlUsdc(p) > 0).length, tot = positions().filter((p) => p.sells > 0 || p.qty > 0).length;
     const w = S.wallets.find((x) => x.id === S.settings.wallet) || S.wallets[0];
     sc.innerHTML = `<div class="banner"><div class="seg"><button data-pf>Profile</button><button class="on">Portfolio</button></div>
-      <div class="bal"><small>Total saldo ${ico('eye', 14)}</small><b>${usd(eq)}</b><small>≡ ${amt(eq, 2)} USDC · simulasi · ${esc(user()?.email || '')}</small></div></div>${stateBanner()}
+      <div class="bal"><small>Total saldo ${ico('eye', 14)}</small><b>${usd(eq)}</b><small>${amt(eq, 2)} USDC · simulasi · ${esc(user()?.email || '')}</small></div></div>${stateBanner()}
     <div class="acts"><button class="btn g" id="dep">${ico('wallet', 15)} Saldo</button><button class="btn ghost" id="lo">${ico('x', 15)} Keluar</button><button class="btn ghost hot-b" id="rw">${ico('gift', 15)} Hadiah</button><button class="btn ghost" id="mr" style="padding:0 12px">${ico('more', 18)}</button></div>
     <div class="wcard"><div class="wh"><button id="wsel" style="display:flex;gap:6px;align-items:center">${ico('wallet', 14)} ${esc(w.name)} ▾</button><span style="display:flex;gap:10px;align-items:center">≡ ${holdings().length} <button id="wt">${ico(wOpen ? 'up' : 'down', 16)}</button></span></div>
     ${wOpen ? `<div class="hrow" style="padding:14px 0 6px">${avatar({ hue: 190, emoji: '🧑‍🚀' }, 44, 'round')}<div class="grow"><b>${short(w.addr, 4, 4)} ${ico('copy', 12)}</b><small>Pengikut 0 &nbsp;Renamed 0</small></div><button class="pill" style="color:var(--blue)" id="lx">${ico('x', 12)} Link X</button></div>

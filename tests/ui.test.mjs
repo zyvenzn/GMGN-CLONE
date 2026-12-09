@@ -142,3 +142,28 @@ test('jual lewat UI: posisi tertutup di server, saldo = 1000 + realized PnL, pro
   assert.equal(page.errors.length, 0, page.errors.join('\n'));
   await ctx.close();
 });
+
+test('pengaturan lokal lama (SOL: quick 0.01, prio/tip) dimigrasi ke USDC; beli cepat memakai USDC dan saldo DB turun tepat', { skip: SKIP }, async () => {
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }); const page = await newPage(ctx);
+  await page.addInitScript(() => {
+    if (!localStorage.getItem('gmgn-clone-sim-v1')) {
+      localStorage.setItem('gmgn-clone-sim-v1', JSON.stringify({ sol: 999, settings: { quick: 0.01, buyAmts: [0.01, 0.02, 0.03, 0.04], preset: 'P2', presets: { P2: { slipAuto: false, slip: 12, prio: 0.001, tip: 0.001, sandwich: true, tpsl: null } } } }));
+    }
+  });
+  await signup(page, 'ui-mig@t.io');
+  const n = Number((await db.pool.query('select rift_private.latest_token_no(rift_private.now_epoch()) - 5 as n')).rows[0].n);
+  await page.goto(gw.url + `/#/token/t${n}`); await page.waitForSelector('[data-b]');
+  const amts = await page.$$eval('[data-b]', (els) => els.map((e) => Number(e.dataset.b)));
+  assert.deepEqual(amts, [10, 25, 50, 100]);
+  assert.match(await page.textContent('.f-bal'), /^1000/, 'saldo harus dari server, bukan "sol":999 lama');
+  await page.click('[data-b]:first-child'); await page.waitForTimeout(900);
+  const bal = await balance(db, 'ui-mig@t.io');
+  assert.ok(Math.abs(bal - 990) < 1e-9, `saldo DB ${bal}`);
+  const saved = await page.evaluate(() => JSON.parse(localStorage.getItem('gmgn-clone-sim-v1') || '{}'));
+  assert.equal(saved.settings?.v, 2);
+  assert.equal(saved.settings?.preset, 'P2'); // preferensi lain dipertahankan
+  assert.equal(saved.settings?.presets?.P2?.slip, 12);
+  for (const p of Object.values(saved.settings?.presets || {})) assert.ok(!('prio' in p) && !('tip' in p) && !('sandwich' in p));
+  assert.equal(page.errors.length, 0, page.errors.join('\n'));
+  await ctx.close();
+});

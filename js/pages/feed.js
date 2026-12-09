@@ -1,5 +1,5 @@
 // feed.js — Temukan, Parit (Trenches), Lacak, Trader
-import { S, M, save, on, tokensByStage, stageOf, progress, liqUsd, ageSec, change, buy, rnd, rint, pick, rb58, short, PLATFORMS, HANDLES, QUOTES, fakeTraders, priceUsd, holdings } from '../core.js';
+import { S, M, FEE_PCT, save, on, tokensByStage, stageOf, progress, liqUsd, ageSec, change, buy, rnd, rint, pick, rb58, short, PLATFORMS, HANDLES, QUOTES, fakeTraders, priceUsd, holdings } from '../core.js';
 import { $, $$, h, ico, usd, num, pct, price, amt, ageStr, cls, avatar, chainDot, sheet, pickSheet, confirmSheet, tabs, toast, toggle, bindToggles, empty, flash, esc, copy } from '../ui.js';
 
 export const goToken = (id) => { location.hash = '#/token/' + id; };
@@ -197,7 +197,7 @@ export function trenches() {
 
 export function presetSheet(done) {
   const P = S.settings.presets;
-  const card = (k) => { const p = P[k], act = S.settings.preset === k; return `<button class="radio ${act ? 'on' : ''}" data-v="${k}" style="flex-direction:row;align-items:flex-start"><span><b>${k}</b> <small style="display:inline;color:var(--up)">${p.tpsl ? '●TP/SL Telah Disetel' : '(TP/SL Tidak Diatur)'}</small><small style="margin-top:6px">Beli: ${p.slipAuto ? 'Otomatis' : p.slip + '%'} · prio ${p.prio} · tip ${p.tip}</small><small>Jual: ${S.settings.sellPresets[k].slipAuto ? 'Otomatis' : S.settings.sellPresets[k].slip + '%'} · Red.</small></span><i></i></button>`; };
+  const card = (k) => { const p = P[k], act = S.settings.preset === k; return `<button class="radio ${act ? 'on' : ''}" data-v="${k}" style="flex-direction:row;align-items:flex-start"><span><b>${k}</b> <small style="display:inline;color:var(--up)">${p.tpsl ? '●TP/SL Telah Disetel' : '(TP/SL Tidak Diatur)'}</small><small style="margin-top:6px">Beli: ${p.slipAuto ? 'Otomatis' : p.slip + '%'} · Fee ${FEE_PCT()}%</small><small>Jual: ${S.settings.sellPresets[k].slipAuto ? 'Otomatis' : S.settings.sellPresets[k].slip + '%'} · Fee ${FEE_PCT()}%</small></span><i></i></button>`; };
   const s = sheet({ title: 'Pilihan Cepat', right: `<button data-set>${ico('gear', 14)} Pengaturan</button>`, body: `<div class="radios">${['P1', 'P2', 'P3'].map(card).join('')}</div>` });
   s.qa('.radio').forEach((b) => (b.onclick = () => { S.settings.preset = b.dataset.v; save(); s.qa('.radio').forEach((x) => x.classList.toggle('on', x === b)); done && done(); setTimeout(s.close, 160); }));
   s.q('[data-set]').onclick = () => { s.close(); location.hash = '#/settings/quick'; };
@@ -250,12 +250,12 @@ export function trader() {
     sc.innerHTML = '';
     if (tab === 'rank') {
       sc.append(h(`<div class="chips" style="padding-top:12px">${['1d', '7d', '30d'].map((p) => `<button class="chip ${p === per ? 'on' : ''}" data-p="${p}">${p}</button>`).join('')}</div>`), h('<div class="rowh" style="padding-top:12px"><span>Trader</span><span>PnL / ROI</span><span>Win rate</span></div>'),
-        h(`<div class="list">${TRADERS.map((t, i) => { const f = per === '1d' ? 0.3 : per === '30d' ? 3 : 1; return `<div class="hrow" data-t="${i}">${avatar({ hue: t.hue, emoji: t.name[0].toUpperCase() }, 42, 'round')}<div class="grow"><b>${t.name}</b><small>${short(t.addr)} · ${num(t.followers, 0)} pengikut</small></div><div class="rt"><b class="up">+${(t.pnl7 * f).toFixed(1)} SOL</b><small>${t.roi.toFixed(0)}%</small></div><div class="rt" style="width:54px"><b>${t.win.toFixed(0)}%</b></div></div>`; }).join('')}</div>`));
+        h(`<div class="list">${TRADERS.map((t, i) => { const f = per === '1d' ? 0.3 : per === '30d' ? 3 : 1; return `<div class="hrow" data-t="${i}">${avatar({ hue: t.hue, emoji: t.name[0].toUpperCase() }, 42, 'round')}<div class="grow"><b>${t.name}</b><small>${short(t.addr)} · ${num(t.followers, 0)} pengikut</small></div><div class="rt"><b class="up">+${(t.pnl7 * f).toFixed(1)} USDC</b><small>${t.roi.toFixed(0)}%</small></div><div class="rt" style="width:54px"><b>${t.win.toFixed(0)}%</b></div></div>`; }).join('')}</div>`));
       $$('[data-p]', sc).forEach((b) => (b.onclick = () => { per = b.dataset.p; draw(); }));
       $$('[data-t]', sc).forEach((b) => (b.onclick = () => copySheet(TRADERS[+b.dataset.t])));
     } else if (tab === 'copy') {
       const f = S.copies || (S.copies = []);
-      sc.append(h(`<div style="padding:12px 14px"><button class="btn white wide" id="nw">${ico('plus', 16)} Buat CopyTrade</button></div>`), h(f.length ? `<div class="list">${f.map((c, i) => `<div class="hrow">${avatar({ hue: c.hue, emoji: c.name[0].toUpperCase() }, 42, 'round')}<div class="grow"><b>${c.name}</b><small>${c.amt} SOL per salinan · ${c.n} transaksi</small></div><button class="btn ghost sm" data-d="${i}">Hentikan</button></div>`).join('')}</div>` : empty('Belum ada CopyTrade aktif')));
+      sc.append(h(`<div style="padding:12px 14px"><button class="btn white wide" id="nw">${ico('plus', 16)} Buat CopyTrade</button></div>`), h(f.length ? `<div class="list">${f.map((c, i) => `<div class="hrow">${avatar({ hue: c.hue, emoji: c.name[0].toUpperCase() }, 42, 'round')}<div class="grow"><b>${c.name}</b><small>${c.amt} USDC per salinan · ${c.n} transaksi</small></div><button class="btn ghost sm" data-d="${i}">Hentikan</button></div>`).join('')}</div>` : empty('Belum ada CopyTrade aktif')));
       $('#nw', sc).onclick = () => copySheet(TRADERS[rint(0, 5)]);
       $$('[data-d]', sc).forEach((b) => (b.onclick = () => { S.copies.splice(+b.dataset.d, 1); save(); draw(); toast('CopyTrade dihentikan'); }));
     } else sc.append(h(empty()));
@@ -266,13 +266,13 @@ function copySheet(tr) {
   const s = sheet({
     title: `CopyTrade · ${tr.name}`, tall: true, right: '<span>Tutorial</span>',
     body: `<div class="hrow" style="padding:0 0 10px">${avatar({ hue: tr.hue, emoji: tr.name[0].toUpperCase() }, 44, 'round')}<div class="grow"><b>${tr.name}</b><small>${short(tr.addr)}</small></div><div class="rt"><b class="up">+${tr.pnl7.toFixed(1)} SOL</b><small>7d PnL</small></div></div>
-    <label class="lbl">Jumlah salinan per transaksi</label><div class="field"><input id="ca" type="number" value="0.05" step="any"><em>SOL</em></div>
+    <label class="lbl">Jumlah salinan per transaksi</label><div class="field"><input id="ca" type="number" value="0.05" step="any"><em>USDC</em></div>
     <label class="lbl">Metode Jual</label><div class="chk on" data-c><i>${ico('check', 12)}</i>Jual Otomatis (ikuti trader)</div><div class="chk" data-c><i>${ico('check', 12)}</i>TP/SL</div><div class="chk" data-c><i>${ico('check', 12)}</i>Jangan beli tambahan</div>
     <div class="alert">Saldo kurang dari jumlah salinan? Setor dana simulasi terlebih dahulu.</div>`,
     foot: '<button class="btn white wide go">Salin</button>',
   });
   s.qa('[data-c]').forEach((c) => (c.onclick = () => c.classList.toggle('on')));
-  s.q('.go').onclick = () => { const amt = +s.q('#ca').value; if (!(amt > 0)) return toast('Masukkan jumlah valid', 'err'); (S.copies ||= []).push({ name: tr.name, hue: tr.hue, amt, n: 0 }); save(); toast(`Meniru ${tr.name} — ${amt} SOL / transaksi`, 'ok'); s.close(); };
+  s.q('.go').onclick = () => { const amt = +s.q('#ca').value; if (!(amt > 0)) return toast('Masukkan jumlah valid', 'err'); (S.copies ||= []).push({ name: tr.name, hue: tr.hue, amt, n: 0 }); save(); toast(`Meniru ${tr.name} — ${amt} USDC / transaksi`, 'ok'); s.close(); };
 }
 function quickDone(b, t, r) {
   if (r.ok) { b.classList.add('done'); b.innerHTML = ico('check', 14) + 'Dibeli'; setTimeout(() => { b.classList.remove('done'); b.innerHTML = ico('bolt', 13) + `<span>${S.settings.quick}</span>`; }, 1200); toast(`Beli ${t.sym}: ${S.settings.quick} USDC @ ${usd(t.mc)}`, 'ok'); }

@@ -28,11 +28,11 @@ export const TPSL_OPTIONS = [
 const defaults = () => ({
   usdc: 0, positions: {}, trades: [], tpsl: {}, orders: [], favs: [], watch: [], following: [], callouts: [],
   settings: {
-    preset: 'P1', quick: 0.01, buyAmts: [0.01, 0.02, 0.03, 0.04], sellPcts: [10, 25, 50, 100],
+    v: 2, preset: 'P1', quick: 10, buyAmts: [10, 25, 50, 100], sellPcts: [10, 25, 50, 100],
     presets: {
-      P1: { slipAuto: false, slip: 30, prio: 0.001, tip: 0.001, sandwich: false, tpsl: 'c' },
-      P2: { slipAuto: true, slip: 30, prio: 0.0009, tip: 0.001, sandwich: false, tpsl: null },
-      P3: { slipAuto: true, slip: 30, prio: 0.0009, tip: 0.001, sandwich: false, tpsl: null },
+      P1: { slipAuto: false, slip: 30, tpsl: 'c' },
+      P2: { slipAuto: true, slip: 30, tpsl: null },
+      P3: { slipAuto: true, slip: 30, tpsl: null },
     },
     sellPresets: { P1: { slipAuto: false, slip: 25 }, P2: { slipAuto: true, slip: 30 }, P3: { slipAuto: true, slip: 30 } },
     colors: 'green', theme: 'dark', lang: 'id', secondConfirm: false, floatBall: true, chart: 'native',
@@ -43,7 +43,14 @@ const defaults = () => ({
   rewards: { credits: 0, spins: 0 },
 });
 function load() {
-  try { const o = JSON.parse(localStorage.getItem(LS)); if (o && o.settings) { VOLATILE.forEach((k) => delete o[k]); const d = defaults(); return { ...d, ...o, settings: { ...d.settings, ...o.settings, presets: { ...d.settings.presets, ...(o.settings.presets || {}) } } }; } } catch (e) { /* ignore */ }
+  try { const o = JSON.parse(localStorage.getItem(LS)); if (o && o.settings) { VOLATILE.forEach((k) => delete o[k]); const d = defaults(); const st = o.settings, migrated = !(st.v >= 2);
+      if (migrated) { // v1: jumlah cepat bersatuan SOL (0.01…) dan preset berisi prio/tip/sandwich — tidak berlaku di simulasi USDC
+        delete st.quick; delete st.buyAmts;
+        Object.values(st.presets || {}).forEach((p) => { delete p.prio; delete p.tip; delete p.sandwich; });
+      }
+      const merged = { ...d, ...o, settings: { ...d.settings, ...st, v: 2, presets: { ...d.settings.presets, ...(st.presets || {}) } } };
+      if (migrated) { try { localStorage.setItem(LS, JSON.stringify(Object.fromEntries(Object.entries(merged).filter(([k]) => !VOLATILE.includes(k))))); } catch (e) { /* ignore */ } }
+      return merged; } } catch (e) { /* ignore */ }
   return defaults();
 }
 export const S = load();
