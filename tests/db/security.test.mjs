@@ -58,7 +58,7 @@ test('authenticated tidak punya akses ke schema rift_private (fungsi internal / 
 
 test('tidak ada endpoint untuk mengubah saldo/harga: RPC publik hanya yang diharapkan', { skip: SKIP }, async () => {
   const r = await pool.query(`select p.proname from pg_proc p where p.pronamespace='public'::regnamespace and p.proname like 'rift\\_%' order by 1`);
-  assert.deepEqual(r.rows.map((x) => x.proname), ['rift_buy', 'rift_ensure_account', 'rift_get_state', 'rift_sell', 'rift_server_time']);
+  assert.deepEqual(r.rows.map((x) => x.proname), ['rift_buy', 'rift_ensure_account', 'rift_get_preferences', 'rift_get_state', 'rift_sell', 'rift_server_time', 'rift_set_preferences']);
 });
 
 test('semua fungsi SECURITY DEFINER memakai search_path kosong dan tidak bisa dieksekusi PUBLIC/anon', { skip: SKIP }, async () => {
