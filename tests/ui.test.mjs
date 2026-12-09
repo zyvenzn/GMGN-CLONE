@@ -48,7 +48,7 @@ test('daftar -> saldo 1.000 USDC dari server; refresh tidak menambah; localStora
   await page.reload(); await page.waitForSelector('.bal b');
   assert.match(await page.textContent('.bal'), /1000 USDC/);
   const ls = await page.evaluate(() => Object.entries(localStorage).map(([k, v]) => k + '=' + v).join('\n'));
-  assert.ok(!/"sol"|"positions"|"trades"|"deposited"/.test(ls), 'saldo/posisi tidak boleh ada di localStorage');
+  assert.ok(!/"sol"|"usdc"|"positions"|"trades"|"deposited"/.test(ls), 'saldo/posisi tidak boleh ada di localStorage');
   assert.equal(page.errors.length, 0, page.errors.join('\n'));
   await ctx.close();
 });

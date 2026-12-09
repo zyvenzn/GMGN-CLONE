@@ -79,7 +79,7 @@ function boot() {
   matchMedia('(prefers-color-scheme: light)').addEventListener?.('change', applyTheme);
   on('auto', (e) => {
     if (e.kind === 'LIMIT') toast(e.ok ? `Order limit ${e.side === 'buy' ? 'beli' : 'jual'} ${e.t.sym} terisi` : `Order limit gagal: ${e.err}`, e.ok ? 'ok' : 'err');
-    else toast(`${e.kind === 'TP' ? 'Take profit' : 'Stop loss'} ${e.t.sym} terpicu — +${e.sol.toFixed(2)} USDC`, e.kind === 'TP' ? 'ok' : 'err');
+    else toast(`${e.kind === 'TP' ? 'Take profit' : 'Stop loss'} ${e.t.sym} terpicu — +${e.usdc.toFixed(2)} USDC`, e.kind === 'TP' ? 'ok' : 'err');
   });
   on('session-expired', () => { toast('Sesi berakhir. Silakan masuk lagi.', 'err'); setTimeout(showAuth, 600); });
 }

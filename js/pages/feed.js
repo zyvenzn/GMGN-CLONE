@@ -1,6 +1,6 @@
 // feed.js — Temukan, Parit (Trenches), Lacak, Trader
 import { S, M, save, on, tokensByStage, stageOf, progress, liqUsd, ageSec, change, buy, rnd, rint, pick, rb58, short, PLATFORMS, HANDLES, QUOTES, fakeTraders, priceUsd, holdings } from '../core.js';
-import { $, $$, h, ico, usd, num, pct, price, sol, ageStr, cls, avatar, chainDot, sheet, pickSheet, confirmSheet, tabs, toast, toggle, bindToggles, empty, flash, esc, copy } from '../ui.js';
+import { $, $$, h, ico, usd, num, pct, price, amt, ageStr, cls, avatar, chainDot, sheet, pickSheet, confirmSheet, tabs, toast, toggle, bindToggles, empty, flash, esc, copy } from '../ui.js';
 
 export const goToken = (id) => { location.hash = '#/token/' + id; };
 const CHAINS = [['SOL', 'Solana'], ['BSC', 'BSC'], ['HOOD', 'Robinhood'], ['BASE', 'Base'], ['HYPE', 'HyperEVM'], ['ETH', 'Ethereum'], ['XLAYER', 'X Layer'], ['ARB', 'Arbitrum'], ['STABLE', 'Stable'], ['ARC', 'Arc'], ['MEGA', 'MegaETH'], ['MONAD', 'Monad']];
@@ -8,7 +8,7 @@ const CHAINS = [['SOL', 'Solana'], ['BSC', 'BSC'], ['HOOD', 'Robinhood'], ['BASE
 export function openDeposit(after) {
   const s = sheet({
     title: 'Saldo Simulasi', body: `<p class="mut" style="margin:0 0 12px;font-size:13px;line-height:1.5">Akun Anda otomatis menerima <b>${S.startingBalance || 1000} USDC</b> simulasi satu kali saat mendaftar. Tidak ada setoran, klaim, atau top-up tambahan. Saldo disimpan di server dan tidak bisa diubah dari aplikasi.</p>
-    <div class="stat"><span>Saldo tersedia</span><b>${S.sol.toFixed(2)} USDC</b></div>`,
+    <div class="stat"><span>Saldo tersedia</span><b>${S.usdc.toFixed(2)} USDC</b></div>`,
     foot: '<button class="btn lime wide go">Mengerti</button>',
   });
   s.q('.go').onclick = () => { s.close(); after && after(); };
@@ -64,7 +64,7 @@ export function discover() {
   const body = h('<div></div>');
   const heroBox = h('<div></div>');
   const renderHero = () => {
-    heroBox.innerHTML = S.trades.length ? '' : `<div class="hero"><div class="vault"></div><h2>Saldo Awal Siap</h2><p>${S.sol.toFixed(2)} USDC simulasi sudah ada di akun Anda. Mulai trading sekarang.</p><button class="btn lime wide" data-dep>Lihat Saldo</button></div>
+    heroBox.innerHTML = S.trades.length ? '' : `<div class="hero"><div class="vault"></div><h2>Saldo Awal Siap</h2><p>${S.usdc.toFixed(2)} USDC simulasi sudah ada di akun Anda. Mulai trading sekarang.</p><button class="btn lime wide" data-dep>Lihat Saldo</button></div>
     <div class="insight"><div><b>GMGN Insights Delivered!</b><span>View Today's Alpha!</span></div>${ico('doc', 26)}</div>`;
     const d = $('[data-dep]', heroBox); if (d) d.onclick = () => openDeposit(() => { renderHero(); });
   };

@@ -3,7 +3,7 @@ import { MKT, configureMarket, birth, latestTokenNo, mc as mktMc, isDumping, liq
 import { rpc, select, trade as apiTrade } from './api.js';
 const LS = 'gmgn-clone-sim-v1';
 // Hanya PREFERENSI UI yang disimpan lokal. Saldo/posisi/riwayat berasal dari server dan TIDAK pernah dipersist di sini.
-const VOLATILE = ['sol', 'deposited', 'usdc', 'positions', 'trades', 'reserved', 'account', 'totals', 'startingBalance'];
+const VOLATILE = ['sol', 'deposited', 'usdc', 'positions', 'trades', 'reserved', 'account', 'totals', 'startingBalance']; // 'sol' = nama lama S.usdc; tetap dibuang agar data lama di localStorage tidak terbawa
 export const rnd = (a, b) => a + Math.random() * (b - a);
 export const rint = (a, b) => Math.floor(rnd(a, b + 1));
 export const pick = (a) => a[Math.floor(Math.random() * a.length)];
@@ -26,7 +26,7 @@ export const TPSL_OPTIONS = [
   { key: 'e', label: '2x:Ambil modal&-50%:Jual semua (lanjut)', rules: [{ at: 100, sell: 50 }, { at: 300, sell: 50 }, { at: -50, sell: 100 }] },
 ];
 const defaults = () => ({
-  sol: 0, positions: {}, trades: [], tpsl: {}, orders: [], favs: [], watch: [], following: [], callouts: [],
+  usdc: 0, positions: {}, trades: [], tpsl: {}, orders: [], favs: [], watch: [], following: [], callouts: [],
   settings: {
     preset: 'P1', quick: 0.01, buyAmts: [0.01, 0.02, 0.03, 0.04], sellPcts: [10, 25, 50, 100],
     presets: {
@@ -53,12 +53,12 @@ export const resetAll = () => { try { localStorage.removeItem(LS); } catch (e) {
 
 // ---------- market (deterministik; harga = f(token, waktu server)) ----------
 // Klien HANYA menampilkan. Harga eksekusi dihitung ulang oleh server (lihat supabase/migrations).
-export const M = { tokens: new Map(), solUsd: 1, tickN: 0, offset: 0, ready: false };
+export const M = { tokens: new Map(), tickN: 0, offset: 0, ready: false };
 export const PLATFORMS = ['Pumpfun', 'Mayhem', 'Bonk', 'Bonkers', 'Bags', 'Moonshot', 'Believe', 'Boop', 'Pump AMM', 'Meteora', 'Radium', 'Moonit', 'Stonk.fun', 'Kickstart', 'Orynth', 'Heaven', 'Launchlab', 'Trends.fun', 'Sugar', 'Zora', 'Studio'];
 export const GRAD_CAP = 69000;
 export const stageOf = (t) => (t.mc >= GRAD_CAP ? 'done' : t.mc >= 24000 ? 'soon' : 'new');
 export const nowSec = () => Date.now() / 1000 + M.offset;
-// 1 USDC = 1 USD (stablecoin, dipatok 1:1 oleh desain simulasi; tidak ada kurs lain). M.solUsd dipertahankan = 1 untuk kompatibilitas UI.
+// 1 USDC = 1 USD (stablecoin, dipatok 1:1 oleh desain simulasi; tidak ada kurs lain).
 
 function makeToken(n, tSec) {
   const meta = tokenMeta(n), age = Math.max(0, tSec - birth(n));
@@ -103,12 +103,12 @@ export function candles(t, interval) {
 }
 
 // ---------- portofolio: CERMIN read-only dari server (tidak pernah ditulis klien, tidak disimpan lokal) ----------
-export const posValueSol = (p) => { const t = M.tokens.get(p.id); return p.qty * (t ? priceUsd(t) : (p.lastMc || 0) / MKT.supply); };
+export const posValueUsdc = (p) => { const t = M.tokens.get(p.id); return p.qty * (t ? priceUsd(t) : (p.lastMc || 0) / MKT.supply); };
 export const positions = () => Object.values(S.positions);
 export const holdings = () => positions().filter((p) => p.qty > 1e-9);
-export const equitySol = () => S.sol + holdings().reduce((a, p) => a + posValueSol(p), 0);
-export const pnlSol = (p) => p.sold + posValueSol(p) - p.invested;
-export const totalPnlSol = () => positions().reduce((a, p) => a + pnlSol(p), 0);
+export const equityUsdc = () => S.usdc + holdings().reduce((a, p) => a + posValueUsdc(p), 0);
+export const pnlUsdc = (p) => p.sold + posValueUsdc(p) - p.invested;
+export const totalPnlUsdc = () => positions().reduce((a, p) => a + pnlUsdc(p), 0);
 export const feesOf = () => 0;
 export const curPreset = () => S.settings.presets[S.settings.preset];
 export const curSellPreset = () => S.settings.sellPresets[S.settings.preset];
@@ -117,7 +117,7 @@ export const FEE_PCT = () => MKT.feeBps / 100;
 export const sync = { loading: false, error: null, loaded: false, at: 0 };
 function applyServer(st) {
   configureMarket(st.config);
-  S.sol = Number(st.balance.available); S.reserved = Number(st.balance.reserved || 0);
+  S.usdc = Number(st.balance.available); S.reserved = Number(st.balance.reserved || 0);
   S.account = st.account; S.totals = st.totals; S.startingBalance = Number(st.config.starting_balance_usdc);
   const next = {};
   for (const sp of st.positions) {
@@ -137,11 +137,11 @@ export async function refreshPortfolio({ quiet = false } = {}) {
     M.offset = Number(st.server_time) - (t0 + Date.now()) / 2000;
     applyServer(st);
     const tr = await select('rift_trades', 'select=id,token_no,side,qty,exec_price,mc_at_exec,gross_usdc,fee_usdc,net_usdc,realized_pnl,created_at&order=created_at.desc&limit=100');
-    S.trades = tr.map((x) => { const meta = tokenMeta(x.token_no); return { id: x.id, tid: tokenId(x.token_no), sym: meta.sym, emoji: meta.emoji, hue: meta.hue, side: x.side, sol: Number(x.gross_usdc), usd: Number(x.gross_usdc), qty: Number(x.qty), mc: Number(x.mc_at_exec), at: Date.parse(x.created_at), fee: Number(x.fee_usdc), net: Number(x.net_usdc), pnl: x.realized_pnl === null ? null : Number(x.realized_pnl) }; });
+    S.trades = tr.map((x) => { const meta = tokenMeta(x.token_no); return { id: x.id, tid: tokenId(x.token_no), sym: meta.sym, emoji: meta.emoji, hue: meta.hue, side: x.side, usdc: Number(x.gross_usdc), usd: Number(x.gross_usdc), qty: Number(x.qty), mc: Number(x.mc_at_exec), at: Date.parse(x.created_at), fee: Number(x.fee_usdc), net: Number(x.net_usdc), pnl: x.realized_pnl === null ? null : Number(x.realized_pnl) }; });
     sync.error = null; sync.loaded = true; sync.at = Date.now();
   } catch (e) { sync.error = e; if (e.code === 'not_authenticated') emit('session-expired'); } finally { sync.loading = false; emit('portfolio'); }
 }
-export function clearPortfolio() { S.sol = 0; S.positions = {}; S.trades = []; S.totals = null; S.account = null; sync.loaded = false; emit('portfolio'); }
+export function clearPortfolio() { S.usdc = 0; S.positions = {}; S.trades = []; S.totals = null; S.account = null; sync.loaded = false; emit('portfolio'); }
 
 const slipBps = (pre) => Math.round(((pre.slipAuto ? 30 : pre.slip) + 0.5) * 100);
 let inflight = false;
@@ -167,7 +167,7 @@ export async function sell(t, pct, opts = {}) {
     const r = await apiTrade('rift_sell', { p_token_no: t.n, p_qty: null, p_pct: Math.min(100, Math.max(0.0001, pct)), p_expected_mc: opts.force ? null : t.mc, p_max_slippage_bps: opts.force ? 10000 : slipBps(pre) });
     await refreshPortfolio({ quiet: true });
     if (!S.positions[t.id] || S.positions[t.id].qty <= 1e-9) { delete (S.tpsl || {})[t.id]; save(); }
-    return { ok: true, sol: Number(r.trade.net), qty: Number(r.trade.qty), pnl: r.trade.realized_pnl === null ? null : Number(r.trade.realized_pnl), replayed: r.replayed };
+    return { ok: true, usdc: Number(r.trade.net), qty: Number(r.trade.qty), pnl: r.trade.realized_pnl === null ? null : Number(r.trade.realized_pnl), replayed: r.replayed };
   } catch (e) { return fail(e); } finally { inflight = false; }
 }
 function fail(e) { if (e.code === 'not_authenticated') emit('session-expired'); return { ok: false, err: e.message || 'Transaksi gagal', code: e.code, deposit: false }; }
@@ -187,7 +187,7 @@ async function processAutomation() {
         if (r.done) continue;
         if ((r.at > 0 && gain >= r.at) || (r.at < 0 && gain <= r.at)) {
           r.done = true; save(); const res = await sell(t, r.sell, { force: true });
-          if (res.ok) emit('auto', { kind: r.at > 0 ? 'TP' : 'SL', t, sol: res.sol, at: r.at });
+          if (res.ok) emit('auto', { kind: r.at > 0 ? 'TP' : 'SL', t, usdc: res.usdc, at: r.at });
           break;
         }
       }
@@ -237,7 +237,7 @@ export function fakeHolders(t, n = 20) {
 }
 export function fakeTrades(t, n = 24) {
   const out = []; const now = Date.now();
-  for (let i = 0; i < n; i++) { const buyS = Math.random() < 0.56; const usd = rnd(30, 1800); out.push({ addr: rb58(44), side: buyS ? 'buy' : 'sell', usd, sol: usd / M.solUsd, qty: usd / (priceUsd(t) || 1e-9), at: now - i * rint(1500, 9000), mc: t.mc * rnd(0.9, 1.1) }); }
+  for (let i = 0; i < n; i++) { const buyS = Math.random() < 0.56; const usd = rnd(30, 1800); out.push({ addr: rb58(44), side: buyS ? 'buy' : 'sell', usd, usdc: usd, qty: usd / (priceUsd(t) || 1e-9), at: now - i * rint(1500, 9000), mc: t.mc * rnd(0.9, 1.1) }); }
   return out;
 }
 export function fakeTraders(n = 24) {

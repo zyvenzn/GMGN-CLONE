@@ -28,7 +28,7 @@ export function price(n) { // $0.0₄1739 style
   return '$0.0' + String(e).split('').map((d) => SUB[+d]).join('') + sig;
 }
 export const pct = (n, d = 2) => (n >= 0 ? '+' : '') + n.toFixed(d) + '%';
-export const sol = (n, d = 4) => (Math.abs(n) < 1e-9 ? '0' : n.toFixed(d).replace(/0+$/, '').replace(/\.$/, ''));
+export const amt = (n, d = 4) => (Math.abs(n) < 1e-9 ? '0' : n.toFixed(d).replace(/0+$/, '').replace(/\.$/, ''));
 export function ago(ms) {
   const s = Math.max(0, Math.floor((Date.now() - ms) / 1000));
   if (s < 60) return s + 's'; if (s < 3600) return Math.floor(s / 60) + 'm'; if (s < 86400) return Math.floor(s / 3600) + 'h'; return Math.floor(s / 86400) + 'd';

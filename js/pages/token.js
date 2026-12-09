@@ -1,7 +1,7 @@
 // token.js — token detail: chart, indicators, trading panel, info sheets
-import { S, M, save, on, tokenById, FEE_PCT, candles, buy, sell, addOrder, cancelOrder, liqUsd, ageSec, change, priceUsd, short, fakeHolders, fakeTrades, fakeTraders, posValueSol, pnlSol, curPreset, curSellPreset, feesOf, rb58, rnd } from '../core.js';
+import { S, M, save, on, tokenById, FEE_PCT, candles, buy, sell, addOrder, cancelOrder, liqUsd, ageSec, change, priceUsd, short, fakeHolders, fakeTrades, fakeTraders, posValueUsdc, pnlUsdc, curPreset, curSellPreset, feesOf, rb58, rnd } from '../core.js';
 import { Chart, OVERLAYS, SUBS } from '../chart.js';
-import { $, $$, h, ico, usd, num, pct, price, sol, ageStr, cls, avatar, sheet, pickSheet, tabs, toast, empty, flash, esc, copy } from '../ui.js';
+import { $, $$, h, ico, usd, num, pct, price, amt, ageStr, cls, avatar, sheet, pickSheet, tabs, toast, empty, flash, esc, copy } from '../ui.js';
 import { back } from '../main.js';
 import { openDeposit } from './feed.js';
 
@@ -75,14 +75,14 @@ export function page({ id }) {
     else if (tab === 'act') c.innerHTML = `<table class="tbl"><tr><th>Waktu</th><th>Tipe</th><th>USD</th><th>Dompet</th></tr>${[...S.trades.filter((x) => x.tid === t.id).map((x) => ({ me: 1, at: x.at, side: x.side, usd: x.usd, addr: 'Anda' })), ...feedT].sort((a, b) => b.at - a.at).slice(0, 30).map((x) => `<tr ${x.me ? 'style="background:var(--s1)"' : ''}><td>${ageStr((Date.now() - x.at) / 1000)}</td><td class="${x.side === 'buy' ? 'up' : 'dn'}">${x.side === 'buy' ? 'Beli' : 'Jual'}</td><td>${usd(x.usd)}</td><td>${x.me ? '<b>Anda</b>' : short(x.addr)}</td></tr>`).join('')}</table>`;
     else if (tab === 'traders') c.innerHTML = `<table class="tbl"><tr><th>Trader</th><th>Beli</th><th>Jual</th><th>PnL</th></tr>${traders.map((x) => `<tr><td>${x.name}</td><td>${usd(x.vol * 0.4)}</td><td>${usd(x.vol * 0.25)}</td><td class="up">+${usd(x.pnl7 * 40)}</td></tr>`).join('')}</table>`;
     else if (tab === 'orders') { const o = S.orders.filter((x) => x.tid === t.id); c.innerHTML = o.length ? `<div class="list">${o.map((x) => `<div class="hrow"><div class="grow"><b class="${x.side === 'buy' ? 'up' : 'dn'}">${x.side === 'buy' ? 'Beli' : 'Jual'} ${x.side === 'buy' ? x.amount + ' USDC' : x.amount + '%'}</b><small>Saat MC ${x.cond} ${usd(x.mc)}</small></div><button class="btn ghost sm" data-co="${x.id}">Batalkan</button></div>`).join('')}</div>` : empty('Belum ada pesanan limit'); $$('[data-co]', c).forEach((b) => (b.onclick = () => { cancelOrder(b.dataset.co); drawTab(); toast('Order dibatalkan'); })); }
-    else if (tab === 'mine') { const p = S.positions[t.id]; c.innerHTML = p && p.qty > 0 ? `<div style="padding:14px"><div class="stat"><span>Saldo token</span><b>${num(p.qty, 2)} ${t.sym}</b></div><div class="stat"><span>Nilai</span><b>${sol(posValueSol(p), 4)} USDC (${usd(posValueSol(p) * M.solUsd)})</b></div><div class="stat"><span>Total diinvestasikan</span><b>${sol(p.invested, 4)} USDC</b></div><div class="stat"><span>Terjual</span><b>${sol(p.sold, 4)} USDC</b></div><div class="stat"><span>PnL</span><b class="${cls(pnlSol(p))}">${pnlSol(p) >= 0 ? '+' : ''}${sol(pnlSol(p), 4)} USDC</b></div><div class="stat"><span>Rata-rata MC beli</span><b>${usd(p.avgMc)}</b></div>${p.tpsl ? `<div class="stat"><span>TP/SL aktif</span><b>${p.tpsl.map((r) => `${r.at > 0 ? '+' : ''}${r.at}% → ${r.sell}%${r.done ? ' ✓' : ''}`).join(' · ')}</b></div>` : ''}</div>` : empty('Anda belum memiliki token ini'); }
+    else if (tab === 'mine') { const p = S.positions[t.id]; c.innerHTML = p && p.qty > 0 ? `<div style="padding:14px"><div class="stat"><span>Saldo token</span><b>${num(p.qty, 2)} ${t.sym}</b></div><div class="stat"><span>Nilai</span><b>${amt(posValueUsdc(p), 4)} USDC (${usd(posValueUsdc(p))})</b></div><div class="stat"><span>Total diinvestasikan</span><b>${amt(p.invested, 4)} USDC</b></div><div class="stat"><span>Terjual</span><b>${amt(p.sold, 4)} USDC</b></div><div class="stat"><span>PnL</span><b class="${cls(pnlUsdc(p))}">${pnlUsdc(p) >= 0 ? '+' : ''}${amt(pnlUsdc(p), 4)} USDC</b></div><div class="stat"><span>Rata-rata MC beli</span><b>${usd(p.avgMc)}</b></div>${p.tpsl ? `<div class="stat"><span>TP/SL aktif</span><b>${p.tpsl.map((r) => `${r.at > 0 ? '+' : ''}${r.at}% → ${r.sell}%${r.done ? ' ✓' : ''}`).join(' · ')}</b></div>` : ''}</div>` : empty('Anda belum memiliki token ini'); }
     else if (tab === 'dev') c.innerHTML = `<div style="padding:14px"><div class="stat"><span>Dompet Dev</span><b>${short(t.dev)}</b></div><div class="stat"><span>Kepemilikan Dev</span><b>${t.devPct.toFixed(2)}%</b></div><div class="stat"><span>Dev belum menjual</span><b class="up">Ya</b></div><div class="stat"><span>Token dibuat Dev</span><b>${1 + (t.holders % 7)}</b></div><div class="stat"><span>Migrasi Dev</span><b>${t.holders % 3}</b></div></div>`;
     else if (tab === 'liq') c.innerHTML = `<div style="padding:14px"><div class="kvg"><div><small>Semua Pool</small>${usd(liqUsd(t))}</div><div><small>Jumlah Pool</small>1</div><div><small>Pelacak LP</small>${t.holders % 5}</div><div><small>Terkunci</small>${t.mc > 69000 ? '100%' : 'Kurva'}</div></div><div class="alert">Likuiditas berasal dari kurva bonding (simulasi). Harga bergerak sesuai arus beli/jual.</div></div>`;
     else c.innerHTML = `<div style="padding:6px 14px">${[['Total likuiditas', usd(liqUsd(t))], ['Kapitalisasi pasar', usd(t.mc)], ['Pemegang', t.holders], ['Total pasokan', '1.00B'], ['Pencipta', short(t.dev)], ['Platform', t.platform], ['Token Created At', new Date(t.created).toLocaleString('id-ID')], ['Kolam Dibuat', new Date(t.created + 4000).toLocaleString('id-ID')]].map(([a, b]) => `<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('')}</div>`;
   };
 
   // trading panel
-  const bal = () => S.sol.toFixed(2);
+  const bal = () => S.usdc.toFixed(2);
   const drawPanel = () => {
     const tp = $('#tp', el), pre = curPreset(), sp = curSellPreset(), p = S.positions[t.id];
     tp.classList.toggle('col', collapsed);
@@ -128,7 +128,7 @@ export function page({ id }) {
     if (busy) return; busy = true; $$('[data-b],[data-s],#go', el).forEach((b) => (b.disabled = true));
     try {
       const r = side === 'buy' ? await buy(t, v) : await sell(t, v);
-      if (r.ok) { toast(side === 'buy' ? `Beli ${t.sym}: ${v} USDC (${num(r.qty, 1)} token)` : `Jual ${v}% ${t.sym}: +${sol(r.sol, 2)} USDC`, 'ok'); redraw(); paint(); drawTab(); }
+      if (r.ok) { toast(side === 'buy' ? `Beli ${t.sym}: ${v} USDC (${num(r.qty, 1)} token)` : `Jual ${v}% ${t.sym}: +${amt(r.usdc, 2)} USDC`, 'ok'); redraw(); paint(); drawTab(); }
       else toast(r.err, 'err');
     } finally { busy = false; $$('[data-b],[data-s],#go', el).forEach((b) => (b.disabled = false)); }
   }
@@ -144,7 +144,7 @@ export function page({ id }) {
     $('#i-liq', el).textContent = usd(liqUsd(t)); $('#i-fee', el).textContent = '≡ ' + (4 + (t.txs % 300) / 100).toFixed(2); $('#i-tax', el).textContent = `${t.tax}% / ${t.tax}%`; $('#i-top', el).textContent = t.pct10.toFixed(2) + '%';
     $('#warn', el).innerHTML = liqUsd(t) < 12000 ? `<div class="warnbar">${ico('warn', 16)}Likuiditas Rendah, Perdagangan dengan Hati-hati!</div>` : t.rug && t.dumping ? `<div class="warnbar" style="background:rgba(255,90,130,.15);color:var(--dn)">${ico('warn', 16)}Terdeteksi penarikan likuiditas (rug pull)!</div>` : '';
     const p = S.positions[t.id];
-    $('#pos', el).innerHTML = p && p.qty > 0 ? `<div class="hrow" style="background:var(--s1);margin:6px 14px;border-radius:12px"><div class="grow"><small>Posisi Anda</small><b>${sol(posValueSol(p), 4)} USDC</b></div><div class="rt"><small>PnL</small><b class="${cls(pnlSol(p))}">${pnlSol(p) >= 0 ? '+' : ''}${sol(pnlSol(p), 4)} USDC</b></div></div>` : '';
+    $('#pos', el).innerHTML = p && p.qty > 0 ? `<div class="hrow" style="background:var(--s1);margin:6px 14px;border-radius:12px"><div class="grow"><small>Posisi Anda</small><b>${amt(posValueUsdc(p), 4)} USDC</b></div><div class="rt"><small>PnL</small><b class="${cls(pnlUsdc(p))}">${pnlUsdc(p) >= 0 ? '+' : ''}${amt(pnlUsdc(p), 4)} USDC</b></div></div>` : '';
     const fb = $('.f-bal', el); if (fb) fb.textContent = bal();
   };
   paint(); redraw();
