@@ -8,6 +8,7 @@ import { tokenNo } from './market.js';
 
 export const POLL_MS = 15000;
 export const WINDOWS = ['1m', '5m', '1h', '6h', '24h'];
+let epoch = 0; // naik saat reset (logout/ganti akun): hasil request lama dibuang
 const CHUNK = 100; // batas p_token_nos di backend
 
 export const A = {
@@ -25,7 +26,7 @@ function note(e) {
   else if (A.status !== 'unavailable') A.status = 'error';
   if (e.code === 'not_authenticated') emit('session-expired');
 }
-export function resetActivity() { A.status = 'unknown'; A.metrics.clear(); A.trend = {}; A.hot = {}; A.asOf = 0; inflight.clear(); recorded.clear(); emit('activity'); }
+export function resetActivity() { epoch++; A.status = 'unknown'; A.metrics.clear(); A.trend = {}; A.hot = {}; A.asOf = 0; inflight.clear(); recorded.clear(); emit('activity'); }
 
 // Permintaan identik yang sedang berjalan dipakai bersama (tidak ada request ganda).
 const inflight = new Map();
@@ -50,7 +51,8 @@ export async function fetchActivity(win, tokenNos) {
   for (let i = 0; i < uniq.length; i += CHUNK) {
     const part = uniq.slice(i, i + CHUNK);
     try {
-      const r = await once(`act|${win}|${part.join(',')}`, () => rpc('rift_market_activity', { p_window: win, p_token_nos: part }));
+      const e0 = epoch; const r = await once(`act|${win}|${part.join(',')}`, () => rpc('rift_market_activity', { p_window: win, p_token_nos: part }));
+      if (e0 !== epoch) return;
       for (const x of r.tokens || []) A.metrics.set(win + ':' + Number(x.token_no), normTok(x));
       A.asOf = Number(r.as_of) || A.asOf; note(null);
     } catch (e) { note(e); throw e; }
@@ -59,14 +61,16 @@ export async function fetchActivity(win, tokenNos) {
 }
 export async function fetchTrending(win, limit = 20) {
   try {
-    const r = await once(`trend|${win}|${limit}`, () => rpc('rift_market_trending', { p_window: win, p_limit: limit }));
+    const e0 = epoch; const r = await once(`trend|${win}|${limit}`, () => rpc('rift_market_trending', { p_window: win, p_limit: limit }));
+    if (e0 !== epoch) return;
     A.trend[win] = { tokens: (r.tokens || []).map(normTok), asOf: Number(r.as_of) || 0 }; note(null);
   } catch (e) { note(e); throw e; }
   emit('activity');
 }
 export async function fetchHot(win, limit = 20) {
   try {
-    const r = await once(`hot|${win}|${limit}`, () => rpc('rift_market_hot_searches', { p_window: win, p_limit: limit }));
+    const e0 = epoch; const r = await once(`hot|${win}|${limit}`, () => rpc('rift_market_hot_searches', { p_window: win, p_limit: limit }));
+    if (e0 !== epoch) return;
     A.hot[win] = { tokens: (r.tokens || []).map((x) => ({ n: Number(x.token_no), searchers: num(x.searchers) })), asOf: Number(r.as_of) || 0 }; note(null);
   } catch (e) { note(e); throw e; }
   emit('activity');

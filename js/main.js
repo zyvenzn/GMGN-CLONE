@@ -60,6 +60,9 @@ function route() {
 
 let booted = false;
 function showAuth() {
+  // hentikan halaman aktif (poller, listener, timer) sebelum layar login menggantikannya
+  if (view.destroy) { try { view.destroy(); } catch (e) { console.error(e); } view.destroy = null; }
+  view.el = null; document.querySelectorAll('.sheet-wrap').forEach((x) => x.remove());
   stop(); clearPortfolio(); resetWatch(); resetPrefs(); resetActivity(); booted = false;
   const app = $('#app'); app.innerHTML = '';
   app.appendChild(authScreen(() => enter()));

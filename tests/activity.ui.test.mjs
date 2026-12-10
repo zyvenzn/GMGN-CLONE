@@ -223,3 +223,55 @@ test('trading tetap berfungsi dan memicu refresh metrik token; transaksi sendiri
   assert.equal(n, 1);
   assert.equal(page.errors.length, 0, page.errors.join('\n')); await ctx.close();
 });
+
+// ---------------- 1.4.4: audit siklus hidup frontend ----------------
+const actReq = (page, reqs) => page.on('request', (r) => { const m = /rpc\/(rift_market_\w+|rift_record_search)/.exec(r.url()); if (m) reqs.push({ fn: m[1], t: Date.now(), body: r.postData() }); });
+
+test('sesi berakhir/logout in-page menghentikan polling, membersihkan cache aktivitas; login akun lain di halaman yang sama tidak menggandakan poller dan tidak membawa data akun lama', { skip: SKIP }, async () => {
+  reset(); const Y = await tokenN(12); const A = await dbUser('lxa@t.io'), B = await dbUser('lxb@t.io');
+  await trade(A, Y, 10); await trade(B, Y, 10);
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 780 } }); const p2 = await newPage(c2); await signup(p2, 'lx2@t.io'); await c2.close(); // akun tujuan
+  const { ctx, page } = await mk(); await signup(page, 'lx1@t.io');
+  const uid1 = await uidOf('lx1@t.io'); await page.goto(gw.url + '/#/temukan'); await page.waitForSelector('#sc');
+  const acc = (await db.pool.query('select a.id aid, g.id gid from rift_accounts a join rift_watch_groups g on g.account_id=a.id and g.is_default where a.user_id=$1', [uid1])).rows[0];
+  await db.pool.query('insert into rift_watch_items(group_id, account_id, token_no) values ($1,$2,$3)', [acc.gid, acc.aid, Y]);
+  await page.reload(); await page.waitForSelector('#favl .trow'); await tab(page, 'Pencarian Terpanas');
+  const reqs = []; actReq(page, reqs);
+  await sleep(1500);
+  await page.evaluate(async () => (await import('/js/core.js')).emit('session-expired')); await page.waitForSelector('#em'); // jalur in-page (tanpa reload): sesi habis / refresh gagal
+  assert.equal(await page.evaluate(async () => (await import('/js/activity.js')).A.metrics.size), 0, 'cache aktivitas dibersihkan saat logout');
+  const mark = reqs.length; await sleep(16500);
+  assert.equal(reqs.length, mark, 'tidak ada request aktivitas setelah logout: ' + JSON.stringify(reqs.slice(mark).map((r) => r.fn)));
+  // login akun lain tanpa reload
+  await page.fill('#em', 'lx2@t.io'); await page.fill('#pw', 'password123'); await page.click('#go'); await page.waitForSelector('#nav');
+  await page.goto(gw.url + '/#/temukan'); await page.waitForSelector('#sc'); await tab(page, 'Pencarian Terpanas');
+  const t0 = Date.now(); const m2 = reqs.length; await sleep(16500);
+  const hot = reqs.slice(m2).filter((r) => r.fn === 'rift_market_hot_searches').length; assert.ok(hot >= 1 && hot <= 2, 'satu poller saja: ' + hot);
+  await tab(page, 'Favorit'); await sleep(300);
+  assert.equal(await page.locator(`#favl .trow[data-id="t${Y}"]`).count(), 0, 'watchlist akun lama tidak terlihat');
+  assert.equal(page.errors.length, 0, page.errors.join('\n')); await ctx.close();
+});
+
+test('navigasi berulang tidak menumpuk poller/listener (satu siklus = satu set request)', { skip: SKIP }, async () => {
+  reset(); const { ctx, page } = await mk(); await signup(page, 'nv@t.io'); const reqs = []; actReq(page, reqs);
+  for (let i = 0; i < 6; i++) { await page.goto(gw.url + '/#/parit'); await sleep(120); await page.goto(gw.url + '/#/temukan'); await sleep(120); await page.goto(gw.url + '/#/you'); await sleep(120); }
+  await page.goto(gw.url + '/#/temukan'); await page.waitForSelector('#sc'); await tab(page, 'Tren'); await sleep(500);
+  const m = reqs.length; const trendBefore = reqs.filter((r) => r.fn === 'rift_market_trending').length; await sleep(16500);
+  const cycle = reqs.slice(m); assert.equal(cycle.filter((r) => r.fn === 'rift_market_trending').length, 1, 'tepat satu siklus: ' + JSON.stringify(cycle.map((r) => r.fn)));
+  assert.ok(trendBefore >= 1);
+  assert.equal(page.errors.length, 0, page.errors.join('\n')); await ctx.close();
+});
+
+test('mode watchlist lokal / error: metrik aktivitas tetap nyata dan tidak mengubah data watchlist', { skip: SKIP }, async () => {
+  reset(); const A = await dbUser('mda@t.io'), B = await dbUser('mdb@t.io'); const N = await tokenN(13);
+  await trade(A, N, 20); await trade(B, N, 20);
+  gw.stats.hideRpc = new Set(['rift_watch_get', 'rift_watch_create_group', 'rift_watch_rename_group', 'rift_watch_delete_group', 'rift_watch_set_item', 'rift_watch_import']);
+  const { ctx, page } = await mk(); await signup(page, 'md1@t.io');
+  await page.goto(gw.url + `/#/token/t${N}`); await page.waitForSelector('#fav'); await page.click('#fav'); await page.waitForSelector('#cs [data-g]'); await page.click('.sheet-f .o'); await sleep(500);
+  await page.goto(gw.url + '/#/temukan'); await page.waitForSelector(`#favl .trow[data-id="t${N}"]`);
+  const txs = () => page.locator(`#favl .trow[data-id="t${N}"] .col small`).first().textContent().then((x) => x.trim());
+  await pollFor(async () => (await txs()) === '2'); assert.equal(await txs(), '2', 'mode lokal memakai metrik backend');
+  const rows = Number((await db.pool.query("select count(*) n from rift_watch_items i join rift_accounts a on a.id=i.account_id join auth.users u on u.id=a.user_id where u.email='md1@t.io'")).rows[0].n);
+  assert.equal(rows, 0, 'metrik tidak menulis ke watchlist server');
+  reset(); await ctx.close();
+});
