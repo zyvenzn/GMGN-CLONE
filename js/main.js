@@ -8,6 +8,7 @@ import * as account from './pages/account.js';
 import * as token from './pages/token.js';
 import { loadWatch, resetWatch } from './watchlist.js';
 import { loadPrefs, resetPrefs } from './prefs.js';
+import { resetActivity } from './activity.js';
 
 export const TABS = [
   { k: 'temukan', l: 'Temukan', i: 'compass' }, { k: 'parit', l: 'Parit', i: 'cup' }, { k: 'lacak', l: 'Lacak', i: 'diamond' }, { k: 'trader', l: 'Trader', i: 'grid' }, { k: 'you', l: 'You', i: 'orb' },
@@ -59,7 +60,7 @@ function route() {
 
 let booted = false;
 function showAuth() {
-  stop(); clearPortfolio(); resetWatch(); resetPrefs(); booted = false;
+  stop(); clearPortfolio(); resetWatch(); resetPrefs(); resetActivity(); booted = false;
   const app = $('#app'); app.innerHTML = '';
   app.appendChild(authScreen(() => enter()));
 }

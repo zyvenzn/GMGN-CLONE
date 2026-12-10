@@ -87,19 +87,6 @@ export function tokenMeta(n) {
   };
 }
 
-// Statistik dinamis kosmetik (holders, volume, dst.) — hanya tampilan, tidak memengaruhi saldo.
-export function tokenStats(n, mcv, ageSec) {
-  const holders = Math.max(3, Math.floor(mcv / (120 + 300 * u(n, 29))));
-  const buys = Math.floor(holders * (1.4 + 1.2 * u(n, 31)));
-  const sells = Math.floor(buys * (0.4 + 0.5 * u(n, 32)));
-  const volUsd = mcv * (0.6 + 4.4 * u(n, 33)) * (1 + ageSec / 900);
-  const buyUsd = volUsd * (0.45 + 0.15 * u(n, 34));
-  return {
-    holders, buys, sells, txs: buys + sells + Math.floor(ageSec * 0.3), volUsd, buyUsd, sellUsd: volUsd - buyUsd,
-    views: Math.max(1, 1 + Math.floor(260 * u(n, 35)) + Math.floor(3 * Math.sin(ageSec / 9))),
-  };
-}
-
 // Volume sintetis per detik untuk candle (kosmetik).
 export function tickVolume(n, sec, mcv) {
   const k = 1000 + (sec % 50000);

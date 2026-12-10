@@ -18,3 +18,13 @@ test('satu-satunya penyebutan "sol" sebagai kunci adalah daftar VOLATILE (pember
     for (const line of s.split('\n')) if (/['"]sol['"]/.test(line)) assert.ok(f === 'core.js' && /VOLATILE/.test(line), `${f}: ${line.slice(0, 80)}`);
   }
 });
+
+test('metrik aktivitas tidak kosmetik: tanpa tokenStats/volUsd/views dan tanpa Math.random di activity.js', () => {
+  for (const [f, s] of src) {
+    assert.ok(!/tokenStats|\bvolUsd\b|\.views\b|\bbuyUsd\b.*\bt\./.test(s), `${f}: metrik kosmetik masih dipakai`);
+    if (f === 'activity.js') assert.ok(!/Math\.random/.test(s), 'activity.js memakai Math.random');
+  }
+  const feed = src.find(([f]) => f === 'pages/feed.js')[1];
+  assert.ok(/rift_market_/.test(readFileSync(path.join(root, 'activity.js'), 'utf8')));
+  assert.ok(/recordSearch/.test(feed) && !/addEventListener\('input'[^]{0,400}recordSearch/.test(feed), 'pencarian tidak boleh dicatat saat input berubah');
+});

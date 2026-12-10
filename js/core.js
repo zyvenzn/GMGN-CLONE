@@ -1,5 +1,5 @@
 // core.js — state, market simulator, and trading engine (all simulated, no real funds)
-import { MKT, configureMarket, birth, latestTokenNo, mc as mktMc, isDumping, liqOfMc, tokenMeta, tokenStats, tickVolume, tokenId, tokenNo } from './market.js';
+import { MKT, configureMarket, birth, latestTokenNo, mc as mktMc, isDumping, liqOfMc, tokenMeta, tickVolume, tokenId, tokenNo } from './market.js';
 import { rpc, select, trade as apiTrade } from './api.js';
 import { PLATFORMS } from './prefs-spec.js';
 const LS = 'gmgn-clone-sim-v1';
@@ -76,7 +76,6 @@ function makeToken(n, tSec) {
     const m = mcOf(n, s), tv = tickVolume(n, s, m);
     t.ticks.push({ t: s, p: m, v: tv.v, b: tv.b });
   }
-  Object.assign(t, tokenStats(n, t.mc, age));
   t.ath = Math.max(...t.ticks.map((c) => c.p)); t.lastMc = t.mc;
   M.tokens.set(t.id, t); return t;
 }
@@ -89,7 +88,6 @@ function stepToken(t, tSec) {
   const last = t.ticks[t.ticks.length - 1], sec = Math.floor(tSec);
   if (!last || last.t !== sec) t.ticks.push({ t: sec, p: t.mc, v: tv.v, b: tv.b });
   if (t.ticks.length > 7300) t.ticks.splice(0, 200);
-  Object.assign(t, tokenStats(n, t.mc, tSec - birth(n)));
   if (t.mc > t.ath) t.ath = t.mc;
 }
 export const priceUsd = (t) => t.mc / MKT.supply;
@@ -163,7 +161,7 @@ export async function buy(t, usdc, opts = {}) {
     const pre = opts.preset || curPreset();
     const r = await apiTrade('rift_buy', { p_token_no: t.n, p_usdc: usdc, p_expected_mc: opts.force ? null : t.mc, p_max_slippage_bps: opts.force ? 10000 : slipBps(pre) });
     if (pre.tpsl && !(S.tpsl || {})[t.id]) { const o = TPSL_OPTIONS.find((x) => x.key === pre.tpsl); if (o) { (S.tpsl ||= {})[t.id] = o.rules.map((x) => ({ ...x, done: false })); save(); } }
-    await refreshPortfolio({ quiet: true });
+    await refreshPortfolio({ quiet: true }); emit('trade-done');
     return { ok: true, qty: Number(r.trade.qty), fill: Number(r.trade.exec_price), fee: Number(r.trade.fee), replayed: r.replayed };
   } catch (e) { return fail(e); } finally { inflight = false; }
 }
@@ -174,7 +172,7 @@ export async function sell(t, pct, opts = {}) {
   try {
     const pre = opts.preset || curSellPreset();
     const r = await apiTrade('rift_sell', { p_token_no: t.n, p_qty: null, p_pct: Math.min(100, Math.max(0.0001, pct)), p_expected_mc: opts.force ? null : t.mc, p_max_slippage_bps: opts.force ? 10000 : slipBps(pre) });
-    await refreshPortfolio({ quiet: true });
+    await refreshPortfolio({ quiet: true }); emit('trade-done');
     if (!S.positions[t.id] || S.positions[t.id].qty <= 1e-9) { delete (S.tpsl || {})[t.id]; save(); }
     return { ok: true, usdc: Number(r.trade.net), qty: Number(r.trade.qty), pnl: r.trade.realized_pnl === null ? null : Number(r.trade.realized_pnl), replayed: r.replayed };
   } catch (e) { return fail(e); } finally { inflight = false; }

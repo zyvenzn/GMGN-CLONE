@@ -2,6 +2,8 @@
 import { S, M, FEE_PCT, tokenById, save, on, tokensByStage, stageOf, progress, liqUsd, ageSec, change, buy, rnd, rint, pick, rb58, short, PLATFORMS, HANDLES, QUOTES, fakeTraders, priceUsd, holdings } from '../core.js';
 import { W, loadWatch, watchTokens, importPending, importLocal, dismissImport, localSummary } from '../watchlist.js';
 import { manageGroupsSheet } from './watch-ui.js';
+import { getMetric, getTrend, getHot, fetchActivity, fetchTrending, fetchHot, recordSearch, createPoller, A } from '../activity.js';
+import { tokenNo } from '../market.js';
 import { getPref, setPref, loadPrefs, P } from '../prefs.js';
 import { AGES, AGE_SEC, SORTS, nsOk, emptyFilter } from '../prefs-spec.js';
 import { $, $$, h, ico, usd, num, pct, price, amt, ageStr, cls, avatar, chainDot, sheet, pickSheet, confirmSheet, tabs, toast, toggle, bindToggles, empty, flash, esc, copy } from '../ui.js';
@@ -31,7 +33,7 @@ function tcardHtml(t) {
   <div class="tm">
     <div class="r1"><span class="sy">${esc(t.sym.length > 8 ? t.sym.slice(0, 8) : t.sym)}<small>${esc(t.name)}</small></span><span class="mcv">MC <b class="f-mc"></b></span></div>
     <div class="r2"><span class="age f-age"></span>${icsRow(t)}<span class="vv">V <b class="f-v"></b></span></div>
-    <div class="r3"><span>${ico('user', 13)}<span class="f-h"></span></span><span>${ico('trash2', 13)}${t.kol}</span><span>${ico('bag', 13)}${t.buys % 4}/${(t.sells % 5) + 1}</span><span>${ico('eye', 13)}<span class="f-views"></span></span><span class="fx">F ≡ <b class="f-f">${(0.0004 * t.holders + 0.001).toFixed(4)}</b></span><span class="txx">TX <u class="f-tx"></u></span></div>
+    <div class="r3"><span>${ico('user', 13)}<span class="f-h"></span></span><span>${ico('trash2', 13)}${t.kol}</span><span title="Beli/Jual (trade berhasil)">${ico('bag', 13)}<span class="f-bs"></span></span><span title="Akun yang mencari token ini">${ico('eye', 13)}<span class="f-views"></span></span><span class="txx">TX <u class="f-tx"></u></span></div>
   </div>
   <div class="r4 f-tags"></div>
   <button class="qbuy" data-q aria-label="Beli cepat">${ico('bolt', 14)}<span>${S.settings.quick}</span></button></div>`;
@@ -40,10 +42,12 @@ function tagsHtml(t) {
   const g = (v) => (v > 20 ? 'r' : v > 8 ? 'o' : 'g');
   return `<span class="tg2 ${g(t.pct10 / 2.5)}">${ico('user', 13)}${t.pct10.toFixed(0)}%</span><span class="tg2 ${g(t.devPct)}">${ico('star', 13)}${t.devPct.toFixed(0)}%</span><span class="tg2 ${g(t.sniper)}">${ico('fire', 13)}${t.sniper.toFixed(0)}%</span><span class="tg2 ${g(t.bundler / 2)}">${ico('menu', 13)}${t.bundler.toFixed(0)}%</span><span class="taxv">Tax ${t.tax}%</span>`;
 }
-function patchCard(el, t) {
+const DASH = '—';
+function patchCard(el, t, m) {
   const q = (s) => $(s, el), mc = q('.f-mc'); const prev = +mc.dataset.v || 0;
   mc.textContent = usd(t.mc); if (prev && prev !== t.mc) flash(mc, t.mc - prev); mc.dataset.v = t.mc;
-  q('.f-v').textContent = usd(t.volUsd); q('.f-h').textContent = t.holders; q('.f-views').textContent = t.views; q('.f-tx').textContent = num(t.txs, 0);
+  q('.f-v').textContent = m ? usd(m.volume) : DASH; q('.f-h').textContent = m ? m.holders : DASH; q('.f-views').textContent = m ? m.searchers : DASH;
+  q('.f-tx').textContent = m ? num(m.txs, 0) : DASH; q('.f-bs').textContent = m ? `${m.buys}/${m.sells}` : DASH;
   q('.f-age').textContent = ageStr(ageSec(t)); q('.tav').style.setProperty('--bd', bdOf(t));
   q('.f-tags').innerHTML = tagsHtml(t);
 }
@@ -65,13 +69,19 @@ export function discover() {
   const el = h('<div class="page"><div class="search"><button class="iconbtn" aria-label="Pengaturan" data-go="#/settings">' + ico('gear', 22) + '</button><label class="box">' + ico('search', 16) + '<input id="q" placeholder="🔥 Cari token / CA / nama" autocomplete="off"></label></div><div class="scroll pad-nav" id="sc"></div></div>');
   const sc = $('#sc', el); let tab = 'fav', wg = '';
   let D = getPref('discover'); // salinan terkini; diperbarui pada setiap draw
+  // Polling 15 dtk: hanya saat halaman terlihat & halaman ini aktif; satu siklus = tepat permintaan yang dibutuhkan tab aktif.
+  const poll = createPoller(async () => {
+    const win = getPref('discover').age;
+    if (tab === 'fav') await fetchActivity(win, watchTokens(wg).map((w) => tokenNo(w.id)).filter((n) => n !== null));
+    else if (tab === 'hot') { await fetchHot(win); await fetchActivity(win, (getHot(win)?.tokens || []).map((x) => x.n)); }
+    else await fetchTrending(win);
+  });
   const sortSheet = () => {
     const sh = sheet({ title: 'Urutkan', body: `<div class="radios">${SORTS.map(([k, l]) => `<button class="radio ${k === D.sort ? 'on' : ''}" data-sort="${k}"><span>${esc(l)}</span><i></i></button>`).join('')}</div><label class="lbl" style="margin-top:12px">Arah</label><div class="radios">${[['desc', 'High to Low'], ['asc', 'Low to High']].map(([k, l]) => `<button class="radio ${k === D.dir ? 'on' : ''}" data-dir="${k}"><span>${l}</span><i></i></button>`).join('')}</div>`, foot: '<button class="btn ghost wide close">Tutup</button>' });
     sh.qa('[data-sort]').forEach((b) => (b.onclick = () => { setPref('discover', { sort: b.dataset.sort }).catch((er) => toast(er.message, 'err')); sh.qa('[data-sort]').forEach((x) => x.classList.toggle('on', x === b)); }));
     sh.qa('[data-dir]').forEach((b) => (b.onclick = () => { setPref('discover', { dir: b.dataset.dir }).catch((er) => toast(er.message, 'err')); sh.qa('[data-dir]').forEach((x) => x.classList.toggle('on', x === b)); }));
     sh.q('.close').onclick = sh.close;
   };
-  const hot = () => [...M.tokens.values()].sort((a, b) => b.views * 5 + b.txs - (a.views * 5 + a.txs));
   const body = h('<div></div>');
   const heroBox = h('<div></div>');
   const renderHero = () => {
@@ -80,14 +90,19 @@ export function discover() {
     const d = $('[data-dep]', heroBox); if (d) d.onclick = () => openDeposit(() => { renderHero(); });
   };
   renderHero();
-  const tb = tabs([{ k: 'fav', l: 'Favorit' }, { k: 'hot', l: 'Pencarian Terpanas' }, { k: 'trend', l: 'Tren' }], tab, { onChange: (k) => { tab = k; draw(); } });
+  const tb = tabs([{ k: 'fav', l: 'Favorit' }, { k: 'hot', l: 'Pencarian Terpanas' }, { k: 'trend', l: 'Tren' }], tab, { onChange: (k) => { tab = k; draw(); poll.refresh(); } });
   tb.style.paddingTop = '12px';
   sc.append(heroBox, tb, body);
-  const row = (t, k, win = 3600) => {
-    const c5 = change(t, 300), c1 = change(t, win);
-    return `<div class="trow ${k === 'hot' ? 'hot' : ''}" data-id="${t.id}" style="--c:hsl(${t.hue} 80% 60%)">${avatar(t, 46)}<div><div class="nm">${esc(t.sym)}<small>${ageStr(ageSec(t))}</small></div><div class="sub">${k === 'trend' ? `<span>${ico('user', 11)} ${t.holders}</span><span>${ico('eye', 11)} ${t.views}</span>` : `<span class="warn">🔥 ${t.views}</span>`}</div></div>
-    <div class="col"><b>${usd(t.volUsd)}</b><small>${num(t.txs, 0)}</small></div><div class="col"><b>${usd(t.mc)}</b><small class="${cls(k === 'trend' ? c5 : c1)}">${pct(k === 'trend' ? c5 : c1, 1)}</small></div></div>`;
+  // Baris token. Semua angka aktivitas berasal dari RPC backend (null => "—"); tidak ada angka kosmetik.
+  const row = (t, k, win, src, search) => {
+    const c = change(t, AGE_SEC[win]);
+    const sub = k === 'trend' ? `<span title="Trader unik">${ico('user', 11)} ${src ? src.traders : DASH}</span>` : k === 'hot' ? `<span class="warn" title="Akun yang mencari">🔥 ${src && src.searchers != null ? src.searchers : DASH}</span>` : `<span title="Pemegang (posisi > 0)">${ico('user', 11)} ${src && src.holders != null ? src.holders : DASH}</span>`;
+    return `<div class="trow ${k === 'hot' ? 'hot' : ''}" ${search ? 'data-search="1"' : ''} data-id="${t.id}" style="--c:hsl(${t.hue} 80% 60%)">${avatar(t, 46)}<div><div class="nm">${esc(t.sym)}<small>${ageStr(ageSec(t))}</small></div><div class="sub">${sub}</div></div>
+    <div class="col"><b>${src && src.volume != null ? usd(src.volume) : DASH}</b><small>${src && src.txs != null ? num(src.txs, 0) : DASH}</small></div><div class="col"><b>${usd(t.mc)}</b><small class="${cls(c)}">${pct(c, 1)}</small></div></div>`;
   };
+  // Pesan status data aktivitas (tanpa mengganti data nyata dengan data palsu).
+  const notice = () => (A.status === 'unavailable' ? '<div class="mut" style="padding:4px 14px;font-size:12px">Metrik aktivitas belum tersedia di server — ditampilkan “—”.</div>' : A.status === 'error' ? '<div class="mut" style="padding:4px 14px;font-size:12px">Pembaruan aktivitas tertunda — menampilkan data terakhir.</div>' : '');
+  const listOrEmpty = (rows, loaded, emptyMsg) => (rows.length ? rows.join('') : A.status === 'unavailable' ? empty('Data belum tersedia di server') : !loaded ? empty(A.status === 'error' ? 'Gagal memuat data aktivitas' : 'Memuat…') : empty(emptyMsg));
   const draw = () => {
     D = getPref('discover');
     body.innerHTML = '';
@@ -100,23 +115,29 @@ export function discover() {
       const all = watchTokens(wg).map((w) => ({ t: tokenById(w.id), remark: w.remark, at: w.at })).filter((x) => x.t);
       const favs = arrangeWatch(all, D);
       const hidden = all.length - favs.length;
-      body.append(h(`<div class="rowh"><span>Usia / Liq</span><span>Vol / Transaksi</span><span>MC / ${D.age}%</span></div>`));
+      body.append(h(`<div class="rowh"><span>Usia / Pemegang</span><span>${D.age} Vol / Transaksi</span><span>MC / ${D.age}%</span></div>`));
+      if (notice()) body.append(h(notice()));
       if (P.notice) body.append(h(`<div class="mut" style="padding:2px 14px;font-size:11.5px">${esc(P.notice)}</div>`));
-      body.append(h(`<div class="list" id="favl">${favs.length ? favs.map((x) => row(x.t, 'fav', AGE_SEC[D.age]) + (x.remark ? `<div class="mut" style="padding:0 14px 6px 70px;font-size:11.5px">📝 ${esc(x.remark)}</div>` : '')).join('') : W.mode === 'error' ? `<div style="padding:18px;text-align:center"><small class="mut">Watchlist gagal dimuat.</small><br><button class="btn ghost sm" data-wretry>Coba lagi</button></div>` : W.mode === 'unknown' ? empty('Memuat watchlist…') : hidden ? empty(`${hidden} token disembunyikan oleh penyaring`) : empty('Belum ada token — ketuk ★ di halaman token')}</div>`));
+      body.append(h(`<div class="list" id="favl">${favs.length ? favs.map((x) => row(x.t, 'fav', D.age, getMetric(D.age, x.t.n)) + (x.remark ? `<div class="mut" style="padding:0 14px 6px 70px;font-size:11.5px">📝 ${esc(x.remark)}</div>` : '')).join('') : W.mode === 'error' ? `<div style="padding:18px;text-align:center"><small class="mut">Watchlist gagal dimuat.</small><br><button class="btn ghost sm" data-wretry>Coba lagi</button></div>` : W.mode === 'unknown' ? empty('Memuat watchlist…') : hidden ? empty(`${hidden} token disembunyikan oleh penyaring`) : empty('Belum ada token — ketuk ★ di halaman token')}</div>`));
     } else if (tab === 'hot') {
-      body.append(h('<div class="rowh" style="padding-top:12px"><span>Usia / Popularitas</span><span>1h Vol / Transaksi</span><span>MC / 1h%</span></div>'));
-      body.append(h(`<div class="list">${hot().slice(0, 14).map((t) => row(t, 'hot')).join('')}</div>`));
+      body.append(h(`<div class="tb" style="padding-top:12px"><button class="pill" data-sel="age">${D.age} ▾</button><span class="sp"></span></div>`));
+      body.append(h(`<div class="rowh"><span>Usia / Pencari</span><span>${D.age} Vol / Transaksi</span><span>MC / ${D.age}%</span></div>`));
+      if (notice()) body.append(h(notice()));
+      const hs = getHot(D.age);
+      body.append(h(`<div class="list">${listOrEmpty((hs?.tokens || []).map((x) => ({ t: tokenById('t' + x.n), x })).filter((r) => r.t).map(({ t, x }) => row(t, 'hot', D.age, { ...(getMetric(D.age, t.n) || { holders: null, volume: null, txs: null }), searchers: x.searchers }) ), Boolean(hs), `Belum ada pencarian dalam ${D.age}`)}</div>`));
     } else {
-      body.append(h(`<div class="tb" style="padding-top:12px"><button class="pill">${chainDot()} ▾</button><button class="pill">5m ▾</button><button class="pill">↓ Pengurutan Hot ▾</button><span class="sp"></span><button class="iconbtn">${ico('filter', 18)}</button></div>`));
-      body.append(h('<div class="rowh"><span>Usia / Pemegang / Viewing</span><span>Vol / Transaksi</span><span>MC / 5m%</span></div>'));
-      body.append(h(`<div class="list">${[...M.tokens.values()].sort((a, b) => Math.abs(change(b, 300)) - Math.abs(change(a, 300))).slice(0, 14).map((t) => row(t, 'trend')).join('')}</div>`));
+      body.append(h(`<div class="tb" style="padding-top:12px"><button class="pill" data-sel="age">${D.age} ▾</button><span class="sp"></span></div>`));
+      body.append(h(`<div class="rowh"><span>Usia / Trader</span><span>${D.age} Vol / Transaksi</span><span>MC / ${D.age}%</span></div>`));
+      if (notice()) body.append(h(notice()));
+      const tr = getTrend(D.age);
+      body.append(h(`<div class="list">${listOrEmpty((tr?.tokens || []).map((x) => ({ t: tokenById('t' + x.n), x })).filter((r) => r.t).map(({ t, x }) => row(t, 'trend', D.age, x)), Boolean(tr), `Belum ada aktivitas trading dalam ${D.age} (min. 2 trader)`)}</div>`));
     }
   };
   draw();
   el.addEventListener('click', (e) => {
     const go = e.target.closest('[data-go]'); if (go) return (location.hash = go.dataset.go);
-    const r = e.target.closest('.trow'); if (r) return goToken(r.dataset.id);
-    const wgb = e.target.closest('[data-wg]'); if (wgb) { wg = wgb.dataset.wg; return draw(); }
+    const r = e.target.closest('.trow'); if (r) { if (r.dataset.search) recordSearch(r.dataset.id); return goToken(r.dataset.id); } // pencatatan tidak menunggu & tidak bisa menggagalkan navigasi
+    const wgb = e.target.closest('[data-wg]'); if (wgb) { wg = wgb.dataset.wg; draw(); return poll.refresh(); }
     if (e.target.closest('[data-wmanage]')) return manageGroupsSheet(() => { if (wg && !W.groups.some((g) => g.id === wg)) wg = ''; draw(); });
     if (e.target.closest('[data-wretry]')) return loadWatch(true);
     if (e.target.closest('[data-wskip]')) return dismissImport();
@@ -132,13 +153,18 @@ export function discover() {
     const v = e.target.value.trim().toLowerCase();
     if (!v) { sc.innerHTML = ''; sc.append(heroBox, tb, body); return; }
     const res = [...M.tokens.values()].filter((t) => t.sym.toLowerCase().includes(v) || t.name.toLowerCase().includes(v) || t.ca.toLowerCase().includes(v));
-    sc.innerHTML = `<div class="list" style="padding-top:8px">${res.length ? res.map((t) => row(t, 'hot')).join('') : empty('Token tidak ditemukan')}</div>`;
+    const w = getPref('discover').age;
+    sc.innerHTML = `<div class="list" style="padding-top:8px">${res.length ? res.map((t) => row(t, 'fav', w, getMetric(w, t.n), true)).join('') : empty('Token tidak ditemukan')}</div>`;
   });
   const off0 = on('tick', (n) => { if (n % 3 === 0 && !document.activeElement?.matches?.('#q')) { if (tab !== 'fav') draw(); } });
-  const redrawFav = () => { if (tab === 'fav' && !$('#q', el).value.trim()) draw(); };
-  const offW = on('watch', redrawFav), offP = on('prefs', redrawFav);
+  const redrawAny = () => { if (!$('#q', el).value.trim()) draw(); };
+  let lastAge = D.age;
+  const offW = on('watch', () => { redrawAny(); poll.refresh(); });
+  const offP = on('prefs', () => { const a = getPref('discover').age; redrawAny(); if (a !== lastAge) { lastAge = a; poll.refresh(); } });
+  const offA = on('activity', redrawAny), offTr = on('trade-done', () => poll.refresh());
   loadWatch(); loadPrefs();
-  return { el, destroy: () => { off0(); offW(); offP(); } };
+  poll.start();
+  return { el, destroy: () => { poll.stop(); off0(); offW(); offP(); offA(); offTr(); } };
 }
 
 function chainSheet(multi = true) {
@@ -157,11 +183,12 @@ export const FILTERS = [
   ['vol', 'Vol', 'K', 1000, 'vol'], ['pct10', 'Persentase 10 pemegang teratas', '%', 1, 'pct10'], ['dev', 'Persentase kepemilikan pengembang', '%', 1, 'dev'], ['sniper', 'Rasio kepemilikan sniper', '%', 1, 'sniper'],
   ['bundler', 'Bundler', '%', 1, 'bundler'], ['age', 'Waktu pembuatan', 'm', 1, 'age'],
 ];
-const valOf = (t, k) => ({ mc: t.mc, liq: liqUsd(t), holders: t.holders, txs: t.txs, vol: t.volUsd, pct10: t.pct10, dev: t.devPct, sniper: t.sniper, bundler: t.bundler, age: ageSec(t) / 60 }[k]);
+// holders/txs/vol berasal dari metrik backend untuk jendela `win` (null bila belum tersedia).
+const valOf = (t, k, win) => { const m = getMetric(win, t.n); return ({ mc: t.mc, liq: liqUsd(t), holders: m ? m.holders : null, txs: m ? m.txs : null, vol: m ? m.volume : null, pct10: t.pct10, dev: t.devPct, sniper: t.sniper, bundler: t.bundler, age: ageSec(t) / 60 })[k]; };
 export const getFilters = (ns = 'trenches') => ({ ...emptyFilter(), ...getPref(ns).filter });
-export function passes(t, f = getFilters('trenches')) {
+export function passes(t, f = getFilters('trenches'), win = '1h') {
   if (f.platforms.length && !f.platforms.includes(t.platform)) return false;
-  for (const [k, , , mult] of FILTERS) { const r = f.ranges[k]; if (!r) continue; const v = valOf(t, k); if (r.min != null && v < r.min * mult) return false; if (r.max != null && v > r.max * mult) return false; }
+  for (const [k, , , mult] of FILTERS) { const r = f.ranges[k]; if (!r) continue; const v = valOf(t, k, win); if (v == null) return false; /* nilai tidak tersedia tidak bisa diverifikasi */ if (r.min != null && v < r.min * mult) return false; if (r.max != null && v > r.max * mult) return false; }
   if (f.flags.includes('x') && !t.social.x) return false; if (f.flags.includes('tg') && !t.social.tg) return false; if (f.flags.includes('web') && !t.social.web) return false;
   if (f.flags.includes('rug') && t.rug) return false;
   return true;
@@ -169,14 +196,15 @@ export function passes(t, f = getFilters('trenches')) {
 // Urut + saring daftar watchlist. Semua nilai berasal dari model deterministik (market.js) dan jam server; tanpa acak.
 const SORT_VAL = {
   saved: (x) => x.at, created: (x) => x.t.created, liq: (x) => liqUsd(x.t), price: (x) => priceUsd(x.t),
-  vol: (x) => x.t.volUsd, txs: (x) => x.t.txs, mc: (x) => x.t.mc,
+  vol: (x, w) => getMetric(w, x.t.n)?.volume ?? null, txs: (x, w) => getMetric(w, x.t.n)?.txs ?? null, mc: (x) => x.t.mc,
 };
 export function arrangeWatch(items, D) {
   const f = { ...emptyFilter(), ...D.filter };
-  const out = items.filter((x) => passes(x.t, f));
-  const val = D.sort === 'pct' ? (x) => change(x.t, AGE_SEC[D.age]) : SORT_VAL[D.sort];
+  const out = items.filter((x) => passes(x.t, f, D.age));
+  const val = D.sort === 'pct' ? (x) => change(x.t, AGE_SEC[D.age]) : (x) => SORT_VAL[D.sort](x, D.age);
   const sign = D.dir === 'asc' ? 1 : -1;
-  return out.sort((a, b) => sign * (val(a) - val(b)) || (a.t.id < b.t.id ? -1 : 1)); // urutan stabil (tie-break id)
+  // Nilai belum tersedia (null) selalu di akhir; tie-break deterministik berdasarkan id token.
+  return out.sort((a, b) => { const va = val(a), vb = val(b); if (va == null || vb == null) { if (va != vb) return va == null ? 1 : -1; } else if (va !== vb) return sign * (va - vb); return a.t.id < b.t.id ? -1 : 1; });
 }
 export function filterSheet(onApply, ns = 'trenches') {
   const f = JSON.parse(JSON.stringify(getFilters(ns))); let tab = 'Landasan';
@@ -208,10 +236,12 @@ export function trenches() {
   const el = h(`<div class="page"><div class="top" style="padding-bottom:0"><div style="flex:1" id="tt"></div><button class="iconbtn" id="srch">${ico('search', 20)}</button><button class="pill" id="chn">${chainDot()} ▾</button></div>
   <div class="tb"><button class="iconbtn" aria-label="Tata letak">${ico('menu', 18)}</button><button class="pill" id="qa"><span class="bolt">${ico('bolt', 13)}</span><span id="qv">${S.settings.quick}</span> ≡</button><button class="pill" id="pre">${S.settings.preset} <span class="up">●</span> ▾</button><span class="sp"></span><button class="iconbtn" id="ps">${ico('pause', 18)}</button><button class="iconbtn" id="mu">${ico('bell', 18)}</button><button class="iconbtn" id="fl">${ico('filter', 18)}</button></div>
   <div class="scroll pad-nav" id="lst"></div><button class="floatball" id="fb" aria-label="Posisi">${ico('wallet', 22)}<b id="fbn">0</b></button></div>`);
+  const TW = '1h'; // jendela metrik Trenches
   let tab = S.settings.trenchTab || 'new', paused = false; const lst = $('#lst', el);
-  const tt = tabs([{ k: 'new', l: 'Kreasi Baru' }, { k: 'soon', l: 'Sedang Selesai' }, { k: 'done', l: 'Selesai' }], tab, { onChange: (k) => { tab = k; S.settings.trenchTab = k; save(); lst.innerHTML = ''; lst.dataset.ready = ''; draw(); } });
+  const poll = createPoller(() => fetchActivity(TW, tokensByStage(tab).slice(0, 200).map((t) => t.n)));
+  const tt = tabs([{ k: 'new', l: 'Kreasi Baru' }, { k: 'soon', l: 'Sedang Selesai' }, { k: 'done', l: 'Selesai' }], tab, { onChange: (k) => { tab = k; S.settings.trenchTab = k; save(); lst.innerHTML = ''; lst.dataset.ready = ''; draw(); poll.refresh(); } });
   $('#tt', el).append(tt); tt.style.padding = '0'; tt.style.gap = '16px';
-  const draw = () => { if (paused) return; const flt = getFilters('trenches'); const list = tokensByStage(tab).filter((t) => passes(t, flt)).slice(0, 40); syncList(lst, list, tcardHtml, patchCard); if (!list.length) { if (!$('.empty', lst)) lst.innerHTML = empty('Tidak ada token yang cocok dengan penyaring'); } else $('.empty', lst)?.remove(); $('#fbn', el).textContent = holdings().length; $('#fb', el).style.display = S.settings.floatBall ? '' : 'none'; };
+  const draw = () => { if (paused) return; const flt = getFilters('trenches'); const list = tokensByStage(tab).filter((t) => passes(t, flt, TW)).slice(0, 40); syncList(lst, list, tcardHtml, (e, t) => patchCard(e, t, getMetric(TW, t.n))); if (!list.length) { if (!$('.empty', lst)) lst.innerHTML = empty('Tidak ada token yang cocok dengan penyaring'); } else $('.empty', lst)?.remove(); $('#fbn', el).textContent = holdings().length; $('#fb', el).style.display = S.settings.floatBall ? '' : 'none'; };
   draw();
   lst.addEventListener('click', (e) => {
     const c = e.target.closest('.tcard'); if (!c) return; const t = M.tokens.get(c.dataset.id); if (!t) return;
@@ -229,12 +259,13 @@ export function trenches() {
   $('#fb', el).onclick = () => (location.hash = '#/you');
   $('#qa', el).onclick = () => { const o = S.settings.buyAmts; pickSheet({ title: 'Jumlah Beli Cepat', value: String(S.settings.quick), options: o.map((v) => ({ v: String(v), l: v + ' USDC' })), onPick: (v) => { S.settings.quick = +v; save(); $('#qv', el).textContent = v; lst.innerHTML = ''; lst.dataset.ready = ''; draw(); }, closeLabel: 'Tutup' }); };
   $('#pre', el).onclick = () => presetSheet(() => { $('#pre', el).innerHTML = `${S.settings.preset} <span class="up">●</span> ▾`; });
-  const offT = on('tick', draw), offS = on('spawn', () => {}), offP = on('portfolio', draw);
+  const offT = on('tick', draw), offS = on('spawn', () => {}), offP = on('portfolio', draw), offTr = on('trade-done', () => poll.refresh());
+  poll.start();
   // draggable float ball
   const fb = $('#fb', el); let d = null; fb.addEventListener('pointerdown', (e) => { d = { x: e.clientX, y: e.clientY, l: fb.offsetLeft, t: fb.offsetTop, m: false }; fb.setPointerCapture(e.pointerId); });
   fb.addEventListener('pointermove', (e) => { if (!d) return; const dx = e.clientX - d.x, dy = e.clientY - d.y; if (Math.abs(dx) + Math.abs(dy) > 6) d.m = true; if (d.m) { fb.style.left = d.l + dx + 'px'; fb.style.top = d.t + dy + 'px'; fb.style.right = 'auto'; fb.style.bottom = 'auto'; } });
   fb.addEventListener('pointerup', () => { const m = d && d.m; d = null; if (m) fb.dataset.moved = '1'; }); fb.addEventListener('click', (e) => { if (fb.dataset.moved) { e.stopImmediatePropagation(); fb.dataset.moved = ''; } }, true);
-  return { el, destroy() { offT(); offS(); offP(); } };
+  return { el, destroy() { poll.stop(); offT(); offS(); offP(); offTr(); } };
 }
 
 export function presetSheet(done) {
