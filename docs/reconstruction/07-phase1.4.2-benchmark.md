@@ -25,3 +25,14 @@ Catatan pengukuran: `record_search` pada benchmark memakai satu token yang sama 
 - Biaya skala kira-kira linear terhadap jumlah baris di jendela. Dari data di atas, jendela 24h pada ~1M trade/hari menghasilkan ±1,3 dtk untuk Trending — terlalu lambat untuk dipolling sering.
 - Perkiraan: sampai ±100–300 ribu trade/hari agregasi langsung masih di bawah ±0,2–0,4 dtk; di atas itu jendela 6h/24h sebaiknya memakai rollup per menit atau cache singkat. Kontrak RPC tidak perlu berubah.
 - Jendela pendek (1m/5m/1h) tetap murah pada 1M trade/hari (≤ ±130 ms).
+
+## Latensi rift_buy / rift_sell dengan vs tanpa index baru (1.4.3)
+
+Skrip: `scripts/bench-trade-latency.mjs`. Dataset sama dengan di atas (1.000.000 trade, 2.000 akun, 100.000 posisi). Tiga putaran bergantian (with/without), masing-masing 300 pasang buy+sell (buy 2 USDC lalu sell 50%), dipanaskan dulu; total 900 sampel per sel. PostgreSQL lokal, `fsync=off`, sekuensial, lewat RPC publik sebagai `authenticated`.
+
+| | buy median / p95 / mean (ms) | sell median / p95 / mean (ms) |
+|---|---|---|
+| Dengan 3 index baru | 1,13 / 2,17 / 1,32 | 1,14 / 2,04 / 1,30 |
+| Tanpa index baru | 1,10 / 1,53 / 1,18 | 1,10 / 1,56 / 1,18 |
+
+Selisih terukur: ±0,03 ms (median) dan ±0,1 ms (rata-rata) per transaksi — kecil, tetapi p95 sedikit lebih tinggi dengan index. Keterbatasan: `fsync=off` mengecilkan biaya WAL index tambahan; tanpa beban tulis bersamaan; mesin lokal, bukan Supabase.
