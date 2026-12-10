@@ -29,6 +29,9 @@ const ERR = {
   invalid_remark: 'Remark maksimal 100 karakter tanpa karakter kontrol.',
   watch_limit: 'Watchlist penuh (maksimal 500 item).',
   invalid_import: 'Data impor tidak valid.',
+  version_conflict: 'Pengaturan diperbarui dari sesi lain.',
+  invalid_preferences: 'Nilai pengaturan tidak valid.',
+  preferences_too_large: 'Pengaturan terlalu besar.',
 };
 export class ApiError extends Error {
   constructor(code, message, status) { super(message); this.code = code; this.status = status || 0; }

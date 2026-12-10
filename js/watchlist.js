@@ -13,7 +13,7 @@ export const W = { mode: 'unknown', groups: [], items: [] }; // items: {gid, id,
 
 const isMissingRpc = (e) => e instanceof ApiError && (e.status === 404 || e.code === 'PGRST202');
 const uid = () => user()?.id || 'anon';
-const newId = () => 'L' + (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random()).replace(/-/g, '').slice(0, 16);
+const newId = () => 'L' + (crypto.randomUUID ? crypto.randomUUID().replace(/-/g, '') : Array.from(crypto.getRandomValues(new Uint8Array(8)), (b) => b.toString(16).padStart(2, '0')).join('')).slice(0, 16);
 
 // ---------- penyimpanan lokal (per user id) ----------
 function local() {
@@ -33,11 +33,11 @@ function local() {
 const fromLocal = () => {
   const l = local();
   W.groups = l.groups.map((g, i) => ({ id: g.id, name: g.name, is_default: !!g.is_default, position: i }));
-  W.items = l.items.map((i) => ({ gid: i.gid, tok: i.tok, id: tokenId(i.tok), remark: i.remark || '' }));
+  W.items = l.items.map((i) => ({ gid: i.gid, tok: i.tok, id: tokenId(i.tok), remark: i.remark || '', at: i.at || 0 }));
 };
 const fromServer = (st) => {
   W.groups = (st.groups || []).map((g) => ({ id: g.id, name: g.name, is_default: !!g.is_default, position: g.position }));
-  W.items = (st.items || []).map((i) => ({ gid: i.group_id, tok: Number(i.token_no), id: tokenId(Number(i.token_no)), remark: i.remark || '' }));
+  W.items = (st.items || []).map((i) => ({ gid: i.group_id, tok: Number(i.token_no), id: tokenId(Number(i.token_no)), remark: i.remark || '', at: Date.parse(i.created_at) || 0 }));
 };
 
 // ---------- muat ----------
@@ -63,7 +63,11 @@ export const defaultGroup = () => W.groups.find((g) => g.is_default);
 // Token unik pada grup (atau semua grup bila gid kosong), urut sesuai waktu ditambahkan.
 export function watchTokens(gid) {
   const seen = new Set(); const out = [];
-  for (const i of W.items) if ((!gid || i.gid === gid) && !seen.has(i.id)) { seen.add(i.id); out.push({ id: i.id, remark: gid ? i.remark : remarkOf(i.id) }); }
+  for (const i of W.items) if ((!gid || i.gid === gid) && !seen.has(i.id)) {
+    seen.add(i.id);
+    const at = Math.min(...W.items.filter((x) => x.id === i.id && (!gid || x.gid === gid)).map((x) => x.at || 0)); // saat pertama disimpan
+    out.push({ id: i.id, remark: gid ? i.remark : remarkOf(i.id), at });
+  }
   return out;
 }
 

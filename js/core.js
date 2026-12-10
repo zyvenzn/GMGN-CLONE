@@ -1,6 +1,7 @@
 // core.js — state, market simulator, and trading engine (all simulated, no real funds)
 import { MKT, configureMarket, birth, latestTokenNo, mc as mktMc, isDumping, liqOfMc, tokenMeta, tokenStats, tickVolume, tokenId, tokenNo } from './market.js';
 import { rpc, select, trade as apiTrade } from './api.js';
+import { PLATFORMS } from './prefs-spec.js';
 const LS = 'gmgn-clone-sim-v1';
 // Hanya PREFERENSI UI yang disimpan lokal. Saldo/posisi/riwayat berasal dari server dan TIDAK pernah dipersist di sini.
 const VOLATILE = ['sol', 'deposited', 'usdc', 'positions', 'trades', 'reserved', 'account', 'totals', 'startingBalance']; // 'sol' = nama lama S.usdc; tetap dibuang agar data lama di localStorage tidak terbawa
@@ -61,7 +62,7 @@ export const resetAll = () => { try { localStorage.removeItem(LS); } catch (e) {
 // ---------- market (deterministik; harga = f(token, waktu server)) ----------
 // Klien HANYA menampilkan. Harga eksekusi dihitung ulang oleh server (lihat supabase/migrations).
 export const M = { tokens: new Map(), tickN: 0, offset: 0, ready: false };
-export const PLATFORMS = ['Pumpfun', 'Mayhem', 'Bonk', 'Bonkers', 'Bags', 'Moonshot', 'Believe', 'Boop', 'Pump AMM', 'Meteora', 'Radium', 'Moonit', 'Stonk.fun', 'Kickstart', 'Orynth', 'Heaven', 'Launchlab', 'Trends.fun', 'Sugar', 'Zora', 'Studio'];
+export { PLATFORMS };
 export const GRAD_CAP = 69000;
 export const stageOf = (t) => (t.mc >= GRAD_CAP ? 'done' : t.mc >= 24000 ? 'soon' : 'new');
 export const nowSec = () => Date.now() / 1000 + M.offset;
@@ -93,7 +94,8 @@ function stepToken(t, tSec) {
 }
 export const priceUsd = (t) => t.mc / MKT.supply;
 export const liqUsd = (t) => liqOfMc(t.mc);
-export const ageSec = (t) => (Date.now() - t.created) / 1000 + M.offset;
+// Umur token = jam server (offset hasil sinkron rift_server_time) dikurangi waktu lahir deterministik birth(n); bukan jam browser.
+export const ageSec = (t) => nowSec() - t.created / 1000;
 export const progress = (t) => Math.min(100, (t.mc / GRAD_CAP) * 100);
 export const change = (t, sec) => { const a = t.ticks; if (!a.length) return 0; const i = Math.max(0, a.length - 1 - sec); return (t.mc / a[i].p - 1) * 100; };
 export const tokensByStage = (s) => [...M.tokens.values()].filter((t) => stageOf(t) === s).sort((a, b) => b.created - a.created);

@@ -254,3 +254,152 @@ test('watchlist (backend error sementara): tidak ada tulis lokal yang bisa berca
   await page.goto(gw.url + '/#/temukan'); await page.waitForSelector('[data-wmanage]'); // pulih otomatis saat dibuka lagi
   await ctx.close();
 });
+
+// ---------------- Sort / Filter / Age per akun (Fase 1.3) ----------------
+const PREF_FNS = ['rift_get_preferences', 'rift_set_preferences'];
+const prefRow = async (email) => (await db.pool.query(`select p.data, p.version from rift_preferences p join rift_accounts a on a.id=p.account_id join auth.users u on u.id=a.user_id where u.email=$1`, [email])).rows[0] || null;
+const login = async (page, email) => { await page.goto(gw.url + '/'); await page.fill('#em', email); await page.fill('#pw', 'password123'); await page.click('#go'); await page.waitForSelector('#nav'); };
+const favIds = (page) => page.$$eval('#favl .trow', (r) => r.map((e) => e.dataset.id));
+const settle = (page) => page.waitForTimeout(700); // debounce 250ms + RPC
+async function seedWatch(email, nums) { // nums: dari paling lama disimpan ke paling baru
+  const acc = (await db.pool.query(`select a.id aid, g.id gid from rift_accounts a join auth.users u on u.id=a.user_id join rift_watch_groups g on g.account_id=a.id and g.is_default where u.email=$1`, [email])).rows[0];
+  for (let i = 0; i < nums.length; i++) await db.pool.query(`insert into rift_watch_items(group_id, account_id, token_no, created_at) values ($1,$2,$3, now() - ($4 || ' minutes')::interval)`, [acc.gid, acc.aid, nums[i], String((nums.length - i) * 10)]);
+}
+const tokenInfo = (page, ids) => page.evaluate(async (ids) => { const c = await import('/js/core.js'); return ids.map((id) => { const t = c.tokenById(id); return { id, created: t.created, bundler: t.bundler, platform: t.platform, x: !!t.social.x, ageMin: c.ageSec(t) / 60 }; }); }, ids);
+
+test('sort/filter/age per akun (server): urutan & hasil saring konsisten, tahan refresh, login ulang, terisolasi antar akun, divalidasi backend', { skip: SKIP }, async () => {
+  gw.stats.hideRpc = new Set(); gw.stats.failRpc = new Set();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }); const page = await newPage(ctx);
+  await signup(page, 'p1@t.io');
+  const L = await tokenN(0); const T = [1, 2, 3, 4, 5, 6].map((d) => L - d);
+  const saveOrder = [T[3], T[0], T[5], T[1], T[4], T[2]];
+  await seedWatch('p1@t.io', saveOrder);
+  await page.goto(gw.url + '/#/temukan'); await page.reload(); await page.waitForSelector('#favl .trow');
+  // default: Time Saved, High to Low -> yang terakhir disimpan di atas
+  assert.deepEqual(await favIds(page), [...saveOrder].reverse().map((n) => 't' + n));
+  assert.match(await page.textContent('[data-sel=sort]'), /Time Saved/); assert.match(await page.textContent('[data-sel=age]'), /1h/);
+
+  // urut tanggal pembuatan token, Low to High
+  await page.click('[data-sel=sort]'); await page.click('[data-sort="created"]'); await page.click('[data-dir="asc"]'); await page.click('.sheet .close');
+  await page.waitForFunction(() => /Token Created Date/.test(document.querySelector('[data-sel=sort]')?.textContent || ''));
+  assert.deepEqual(await favIds(page), [...T].sort((a, b) => a - b).map((n) => 't' + n));
+  await page.click('[data-sel=sort]'); await page.click('[data-dir="desc"]'); await page.click('.sheet .close');
+  await page.waitForFunction(() => document.querySelector('[data-sel=sort]')?.textContent.includes('↓'));
+  assert.deepEqual(await favIds(page), [...T].sort((a, b) => b - a).map((n) => 't' + n));
+
+  // age = jendela persen perubahan
+  await page.click('[data-sel=age]'); await page.click('.radio[data-v="5m"]'); await page.waitForFunction(() => /MC \/ 5m%/.test(document.querySelector('.rowh')?.textContent || ''));
+  await settle(page);
+
+  // filter: Bundler maks = median -> hasil persis sama dengan perhitungan independen dari data token
+  const info = await tokenInfo(page, T.map((n) => 't' + n));
+  const sorted = info.map((i) => i.bundler).sort((a, b) => a - b); const thr = Math.floor(((sorted[2] + sorted[3]) / 2) * 100) / 100;
+  await page.click('[data-sel=filter]'); await page.click('[data-t="Penyaringan Dasar"]');
+  await page.fill('[data-r="bundler"][data-e="max"]', String(thr)); await page.click('.sheet-f .o'); await settle(page);
+  const expected = info.filter((i) => i.bundler <= thr).map((i) => i.id).sort();
+  assert.ok(expected.length > 0 && expected.length < 6);
+  assert.deepEqual((await favIds(page)).sort(), expected);
+  // rentang tidak valid (Min > Max) ditolak di klien dan tidak mengubah apa pun
+  await page.click('[data-sel=filter]'); await page.click('[data-t="Penyaringan Dasar"]');
+  await page.fill('[data-r="bundler"][data-e="min"]', '90'); await page.click('.sheet-f .o'); await page.waitForTimeout(300);
+  assert.ok(await page.locator('.sheet-f .o').count(), 'sheet tetap terbuka saat nilai tidak valid');
+  await page.click('.sheet-f .c');
+
+  const row = await prefRow('p1@t.io');
+  assert.equal(row.data.discover.sort, 'created'); assert.equal(row.data.discover.dir, 'desc'); assert.equal(row.data.discover.age, '5m');
+  assert.deepEqual(row.data.discover.filter.ranges.bundler, { max: thr });
+  assert.equal(await page.evaluate(() => /"discover"/.test(localStorage.getItem('gmgn-clone-sim-v1') || '')), false, 'mode server tidak menyimpan preferensi di localStorage');
+
+  // refresh: sama persis
+  await page.reload(); await page.waitForSelector('#favl .trow');
+  assert.deepEqual((await favIds(page)).sort(), expected);
+  assert.match(await page.textContent('[data-sel=age]'), /5m/); assert.match(await page.textContent('[data-sel=sort]'), /Token Created Date/);
+  const idsBefore = await favIds(page);
+
+  // login ulang di konteks BARU (tanpa localStorage): pengaturan sama
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 780 } }); const p2 = await newPage(c2);
+  await login(p2, 'p1@t.io'); await p2.goto(gw.url + '/#/temukan'); await p2.waitForSelector('#favl .trow');
+  assert.deepEqual(await favIds(p2), idsBefore); assert.match(await p2.textContent('[data-sel=age]'), /5m/);
+
+  // akun lain di browser yang SAMA: default, tidak terpengaruh
+  await page.goto(gw.url + '/#/you'); await page.click('#lo'); await page.waitForSelector('#em');
+  await signup(page, 'p2@t.io'); await page.goto(gw.url + '/#/temukan');
+  await page.waitForSelector('[data-sel=sort]');
+  assert.match(await page.textContent('[data-sel=age]'), /1h/); assert.match(await page.textContent('[data-sel=sort]'), /Time Saved/);
+  const r2 = await prefRow('p2@t.io'); assert.ok(!r2 || !r2.data.discover, 'akun lain tidak boleh mewarisi pengaturan');
+  assert.equal((await prefRow('p1@t.io')).data.discover.age, '5m');
+  assert.equal(page.errors.length, 0, page.errors.join('\n')); assert.equal(p2.errors.length, 0, p2.errors.join('\n'));
+  await ctx.close(); await c2.close();
+});
+
+test('sort/filter/age: konflik versi (dua sesi) -> server menang, tidak ditimpa diam-diam', { skip: SKIP }, async () => {
+  gw.stats.hideRpc = new Set(); gw.stats.failRpc = new Set();
+  const c1 = await browser.newContext({ viewport: { width: 390, height: 780 } }); const a = await newPage(c1);
+  await signup(a, 'p3@t.io'); await a.goto(gw.url + '/#/temukan'); await a.waitForSelector('[data-sel=age]');
+  const c2 = await browser.newContext({ viewport: { width: 390, height: 780 } }); const b = await newPage(c2);
+  await login(b, 'p3@t.io'); await b.goto(gw.url + '/#/temukan'); await b.waitForSelector('[data-sel=age]');
+  await a.click('[data-sel=age]'); await a.click('.radio[data-v="6h"]'); await settle(a);        // A menyimpan (versi naik)
+  await b.click('[data-sel=age]'); await b.click('.radio[data-v="24h"]'); await settle(b);       // B memakai versi lama -> ditolak
+  assert.equal((await prefRow('p3@t.io')).data.discover.age, '6h', 'server tidak boleh ditimpa oleh versi usang');
+  await b.waitForFunction(() => /6h/.test(document.querySelector('[data-sel=age]')?.textContent || ''));
+  assert.match(await b.textContent('body'), /diperbarui dari sesi lain/);
+  await c1.close(); await c2.close();
+});
+
+test('sort/filter/age (fallback lokal): RPC belum ada -> per-akun di perangkat; backend kembali -> tidak menimpa dan tidak menyinkron', { skip: SKIP }, async () => {
+  gw.stats.hideRpc = new Set(PREF_FNS); gw.stats.failRpc = new Set();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }); const page = await newPage(ctx);
+  await signup(page, 'p4@t.io'); await page.goto(gw.url + '/#/temukan'); await page.waitForSelector('[data-sel=age]');
+  await page.click('[data-sel=age]'); await page.click('.radio[data-v="24h"]'); await page.waitForTimeout(300);
+  await page.click('[data-sel=sort]'); await page.click('[data-sort="vol"]'); await page.click('.sheet .close'); await page.waitForTimeout(300);
+  assert.equal(await prefRow('p4@t.io'), null, 'DB tidak boleh tersentuh saat RPC belum ada');
+  const loc = await page.evaluate(() => JSON.parse(localStorage.getItem('gmgn-clone-sim-v1')).prefsLocal);
+  assert.equal(Object.keys(loc).length, 1); assert.deepEqual(Object.values(loc)[0].discover, { age: '24h', sort: 'vol' });
+  await page.reload(); await page.waitForSelector('[data-sel=age]'); assert.match(await page.textContent('[data-sel=age]'), /24h/);
+  // akun lain di perangkat yang sama tidak mewarisi
+  await page.goto(gw.url + '/#/you'); await page.click('#lo'); await page.waitForSelector('#em');
+  await signup(page, 'p5@t.io'); await page.goto(gw.url + '/#/temukan'); await page.waitForSelector('[data-sel=age]');
+  assert.match(await page.textContent('[data-sel=age]'), /1h/);
+  // backend kembali: akun p4 membaca SERVER (default), data lokal utuh, DB tetap kosong
+  gw.stats.hideRpc = new Set();
+  await page.goto(gw.url + '/#/you'); await page.click('#lo'); await page.waitForSelector('#em');
+  await login(page, 'p4@t.io'); await page.goto(gw.url + '/#/temukan'); await page.waitForSelector('[data-sel=age]'); await page.waitForTimeout(500);
+  assert.match(await page.textContent('[data-sel=age]'), /1h/, 'server menjadi sumber kebenaran');
+  const r4 = await prefRow('p4@t.io'); assert.ok(!r4 || !r4.data.discover, 'tidak ada sinkron otomatis ke server (baris kosong dari pembacaan boleh ada)');
+  const loc2 = await page.evaluate(() => JSON.parse(localStorage.getItem('gmgn-clone-sim-v1')).prefsLocal);
+  assert.deepEqual(Object.values(loc2).find((v) => v.discover)?.discover, { age: '24h', sort: 'vol' }, 'data lokal tidak hilang');
+  assert.equal(page.errors.length, 0, page.errors.join('\n'));
+  await ctx.close();
+});
+
+test('sort/filter/age (error sementara): hanya di memori sesi, tidak ditulis ke server/lokal; pulih setelah backend kembali', { skip: SKIP }, async () => {
+  gw.stats.hideRpc = new Set(); gw.stats.failRpc = new Set(['rift_get_preferences']);
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }); const page = await newPage(ctx);
+  await signup(page, 'p6@t.io'); await page.goto(gw.url + '/#/temukan'); await page.waitForSelector('[data-sel=age]');
+  await page.click('[data-sel=age]'); await page.click('.radio[data-v="6h"]');
+  await page.waitForFunction(() => /6h/.test(document.querySelector('[data-sel=age]')?.textContent || ''));
+  assert.match(await page.textContent('body'), /tidak tersimpan/);
+  await settle(page);
+  const r6 = await prefRow('p6@t.io'); assert.ok(!r6 || !r6.data.discover);
+  assert.equal(await page.evaluate(() => /prefsLocal/.test(localStorage.getItem('gmgn-clone-sim-v1') || '')), false);
+  gw.stats.failRpc = new Set();
+  await page.reload(); await page.waitForSelector('[data-sel=age]'); await page.waitForTimeout(400);
+  assert.match(await page.textContent('[data-sel=age]'), /1h/);
+  await ctx.close();
+});
+
+test('filter Trenches per akun: tersimpan di preferensi akun, bukan localStorage global; akun lain tidak terpengaruh', { skip: SKIP }, async () => {
+  gw.stats.hideRpc = new Set(); gw.stats.failRpc = new Set();
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 780 } }); const page = await newPage(ctx);
+  await signup(page, 'p7@t.io'); await page.goto(gw.url + '/#/parit'); await page.waitForSelector('#fl');
+  await page.click('#fl'); await page.click('[data-t="Media Sosial"]'); await page.click('[data-f="rug"]'); await page.click('.sheet-f .o'); await settle(page);
+  assert.deepEqual((await prefRow('p7@t.io')).data.trenches.filter.flags, ['rug']);
+  await page.reload(); await page.waitForSelector('#fl'); await page.click('#fl'); await page.click('[data-t="Media Sosial"]');
+  assert.ok(await page.locator('[data-f="rug"].on').count());
+  await page.click('.sheet-f .c');
+  await page.goto(gw.url + '/#/you'); await page.click('#lo'); await page.waitForSelector('#em');
+  await signup(page, 'p8@t.io'); await page.goto(gw.url + '/#/parit'); await page.waitForSelector('#fl'); await page.click('#fl'); await page.click('[data-t="Media Sosial"]');
+  assert.equal(await page.locator('[data-f="rug"].on').count(), 0);
+  assert.equal(page.errors.length, 0, page.errors.join('\n'));
+  await ctx.close();
+});
