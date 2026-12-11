@@ -1,7 +1,7 @@
 // E2E: frontend nyata (Chromium) -> gateway tes -> PostgreSQL dengan migrasi RIFT sebenarnya.
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { SKIP, createTestDb } from './db/helpers.mjs';
+import { SKIP, createTestDb, signUp as dbSignUp, buy as dbBuy } from './db/helpers.mjs';
 import { startGateway } from './support/gateway.mjs';
 import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
@@ -274,6 +274,7 @@ test('sort/filter/age per akun (server): urutan & hasil saring konsisten, tahan 
   const L = await tokenN(0); const T = [1, 2, 3, 4, 5, 6].map((d) => L - d);
   const saveOrder = [T[3], T[0], T[5], T[1], T[4], T[2]];
   await seedWatch('p1@t.io', saveOrder);
+  for (const [i, tk] of [T[0], T[2], T[4]].entries()) { const sid = await dbSignUp(db.pool, `p1s${i}@t.io`); await dbBuy(db.pool, sid, tk, 10, 'p1seed-key-' + i + '-' + process.pid); } // aktivitas nyata untuk 3 token
   await page.goto(gw.url + '/#/temukan'); await page.reload(); await page.waitForSelector('#favl .trow');
   // default: Time Saved, High to Low -> yang terakhir disimpan di atas
   assert.deepEqual(await favIds(page), [...saveOrder].reverse().map((n) => 't' + n));
@@ -291,23 +292,22 @@ test('sort/filter/age per akun (server): urutan & hasil saring konsisten, tahan 
   await page.click('[data-sel=age]'); await page.click('.radio[data-v="5m"]'); await page.waitForFunction(() => /MC \/ 5m%/.test(document.querySelector('.rowh')?.textContent || ''));
   await settle(page);
 
-  // filter: Bundler maks = median -> hasil persis sama dengan perhitungan independen dari data token
-  const info = await tokenInfo(page, T.map((n) => 't' + n));
-  const sorted = info.map((i) => i.bundler).sort((a, b) => a - b); const thr = Math.floor(((sorted[2] + sorted[3]) / 2) * 100) / 100;
+  // filter: Txs min 1 (jendela 5m) memakai data backend -> persis token yang punya trade, dibandingkan query DB independen
+  const expected = (await db.pool.query("select distinct 't' || token_no id from rift_trades where token_no = any($1::bigint[]) and created_at > now() - interval '5 minutes' order by 1", [T])).rows.map((r) => r.id).sort();
+  assert.ok(expected.length >= 3 && expected.length < 6);
   await page.click('[data-sel=filter]'); await page.click('[data-t="Penyaringan Dasar"]');
-  await page.fill('[data-r="bundler"][data-e="max"]', String(thr)); await page.click('.sheet-f .o'); await settle(page);
-  const expected = info.filter((i) => i.bundler <= thr).map((i) => i.id).sort();
-  assert.ok(expected.length > 0 && expected.length < 6);
+  await page.fill('[data-r="txs"][data-e="min"]', '1'); await page.click('.sheet-f .o'); await settle(page);
+  await page.waitForFunction((n) => document.querySelectorAll('#favl .trow').length === n, expected.length, { timeout: 20000 });
   assert.deepEqual((await favIds(page)).sort(), expected);
   // rentang tidak valid (Min > Max) ditolak di klien dan tidak mengubah apa pun
   await page.click('[data-sel=filter]'); await page.click('[data-t="Penyaringan Dasar"]');
-  await page.fill('[data-r="bundler"][data-e="min"]', '90'); await page.click('.sheet-f .o'); await page.waitForTimeout(300);
+  await page.fill('[data-r="txs"][data-e="max"]', '0'); await page.click('.sheet-f .o'); await page.waitForTimeout(300);
   assert.ok(await page.locator('.sheet-f .o').count(), 'sheet tetap terbuka saat nilai tidak valid');
   await page.click('.sheet-f .c');
 
   const row = await prefRow('p1@t.io');
   assert.equal(row.data.discover.sort, 'created'); assert.equal(row.data.discover.dir, 'desc'); assert.equal(row.data.discover.age, '5m');
-  assert.deepEqual(row.data.discover.filter.ranges.bundler, { max: thr });
+  assert.deepEqual(row.data.discover.filter.ranges.txs, { min: 1 });
   assert.equal(await page.evaluate(() => /"discover"/.test(localStorage.getItem('gmgn-clone-sim-v1') || '')), false, 'mode server tidak menyimpan preferensi di localStorage');
 
   // refresh: sama persis

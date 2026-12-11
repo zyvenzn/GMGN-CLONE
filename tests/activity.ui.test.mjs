@@ -10,7 +10,7 @@ let db, gw, browser, chromium;
 before(async () => {
   if (SKIP) return;
   ({ chromium } = require('playwright'));
-  db = await createTestDb('actui'); gw = await startGateway(db.pool); browser = await chromium.launch();
+  db = await createTestDb('actui'); await db.pool.query("update rift_config set value=0 where key='read_cache_ttl_sec'"); gw = await startGateway(db.pool); browser = await chromium.launch();
 });
 after(async () => { await browser?.close(); await gw?.close(); await db?.drop(); });
 
@@ -274,4 +274,53 @@ test('mode watchlist lokal / error: metrik aktivitas tetap nyata dan tidak mengu
   const rows = Number((await db.pool.query("select count(*) n from rift_watch_items i join rift_accounts a on a.id=i.account_id join auth.users u on u.id=a.user_id where u.email='md1@t.io'")).rows[0].n);
   assert.equal(rows, 0, 'metrik tidak menulis ke watchlist server');
   reset(); await ctx.close();
+});
+
+// ---------------- 1.4.5: integritas UI (data sintetis tidak tampil sebagai nyata) ----------------
+test('halaman token: Pemegang/Aktivitas/Trader/Dev/Indikator "Belum tersedia"; tanpa transaksi palsu; hanya transaksi sendiri', { skip: SKIP }, async () => {
+  reset(); const N = await tokenN(14); const { ctx, page } = await mk(); await signup(page, 'ui5@t.io');
+  await page.goto(gw.url + `/#/token/t${N}`); await page.waitForSelector('#mt .tabs button[data-k="act"], #mt button[data-k="act"]');
+  const tabTxt = async (k) => { await page.click(`#mt button[data-k="${k}"]`); await sleep(250); return (await page.textContent('#tc')).trim(); };
+  assert.match(await tabTxt('holders'), /Belum tersedia/); assert.equal(await page.locator('#tc table').count(), 0);
+  assert.match(await tabTxt('traders'), /Belum tersedia/); assert.equal(await page.locator('#tc table').count(), 0);
+  assert.match(await tabTxt('act'), /Hanya transaksi Anda/); assert.equal(await page.locator('#tc tr').count(), 0, 'tidak ada baris transaksi palsu');
+  await sleep(6000); assert.equal(await page.locator('#tc tr').count(), 0, 'tidak ada transaksi acak yang muncul seiring waktu');
+  const dev = await tabTxt('dev'); assert.match(dev, /Belum tersedia/); assert.ok(!/\d+(\.\d+)?%/.test(dev), 'tanpa persentase dev sintetis');
+  await page.click('#mt button[data-k="act"]'); await page.click('[data-b]:first-child'); await pollFor(async () => (await page.locator('#tc tr').count()) === 2, 8000);
+  assert.equal(await page.locator('#tc tr').count(), 2); assert.match(await page.textContent('#tc'), /Anda/); // header + 1 transaksi sendiri
+  await page.click('#info'); await page.waitForSelector('.sheet'); await page.click('.sheet [data-k="data"]').catch(() => {});
+  const sheetTxt = await page.textContent('.sheet'); assert.match(sheetTxt, /belum tersedia/i);
+  for (const lbl of ['10 Teratas', 'Bundler', 'Dompet Phishing', 'Sniper', 'Kepemilikan Dev']) assert.match(sheetTxt, new RegExp(lbl + '—'), lbl + ' harus "—"');
+  assert.equal(page.errors.length, 0, page.errors.join('\n')); await ctx.close();
+});
+
+test('Trenches: KOL/top10/dev/sniper/bundler tampil "—"; filter data-sintetis dinonaktifkan dan filter lama tidak menyaring', { skip: SKIP }, async () => {
+  reset(); const { ctx, page } = await mk(); await signup(page, 'ui6@t.io');
+  await page.goto(gw.url + '/#/parit'); await page.waitForSelector('.tcard'); const n0 = await page.locator('.tcard').count();
+  const tags = await page.$$eval('.tcard .tg2', (e) => e.map((x) => x.textContent.trim())); assert.ok(tags.length >= 4 && tags.every((x) => x === '—'), 'tags: ' + [...new Set(tags)]);
+  const r3 = await page.$$eval('.tcard .r3 > span:nth-child(2)', (e) => e.map((x) => x.textContent.trim())); assert.ok(r3.every((x) => x === '—'));
+  await page.click('#fl'); await page.click('[data-t="Penyaringan Dasar"]');
+  for (const k of ['pct10', 'dev', 'sniper', 'bundler']) assert.equal(await page.locator(`[data-r="${k}"]`).count(), 0, k + ' tidak bisa diisi');
+  assert.ok((await page.locator('.sheet input[disabled]').count()) >= 8); assert.match(await page.textContent('.sheet'), /belum tersedia/i); await page.click('.sheet-f .c');
+  // preferensi lama dengan filter bundler ekstrem tidak boleh menyembunyikan token berdasarkan data sintetis
+  await asUser(db.pool, await uidOf('ui6@t.io'), (c) => c.query('select public.rift_set_preferences($1::jsonb, null)', [JSON.stringify({ trenches: { filter: { ranges: { bundler: { max: 0 }, sniper: { min: 99 } } } } })]));
+  await page.reload(); await page.waitForSelector('.tcard'); await sleep(800);
+  assert.ok((await page.locator('.tcard').count()) >= Math.min(n0, 5), 'filter data sintetis diabaikan');
+  assert.equal(page.errors.length, 0, page.errors.join('\n')); await ctx.close();
+});
+
+test('rate limit baca tidak mengganggu polling normal 15 dtk (Favorit 150 token pada 24h, ±35 dtk)', { skip: SKIP }, async () => {
+  reset(); const { ctx, page } = await mk(); await signup(page, 'rl@t.io'); const base_ = await tokenN(100);
+  const uid = await uidOf('rl@t.io'); await page.goto(gw.url + '/#/temukan'); await page.waitForSelector('#sc');
+  const acc = (await db.pool.query('select a.id aid, g.id gid from rift_accounts a join rift_watch_groups g on g.account_id=a.id and g.is_default where a.user_id=$1', [uid])).rows[0];
+  for (let i = 0; i < 150; i++) await db.pool.query('insert into rift_watch_items(group_id, account_id, token_no) values ($1,$2,$3)', [acc.gid, acc.aid, base_ + i]);
+  await db.pool.query("update rift_preferences set data = jsonb_set(coalesce(data,'{}'), '{discover}', '{\"age\":\"24h\"}') where account_id=$1", [acc.aid]).catch(() => {});
+  await asUser(db.pool, uid, (c) => c.query("select public.rift_set_preferences($1::jsonb, null)", [JSON.stringify({ discover: { age: '24h' } })]));
+  const reqs = []; const bad = []; page.on('request', (r) => { if (/rpc\/rift_market_activity/.test(r.url())) reqs.push(Date.now()); });
+  page.on('response', async (r) => { if (/rpc\/rift_market_/.test(r.url()) && !r.ok()) bad.push(r.status() + (await r.text().catch(() => ''))); });
+  await page.reload(); await page.waitForSelector('#favl .trow'); await sleep(35000);
+  assert.deepEqual(bad, [], 'tidak ada penolakan (rate limit) saat polling normal');
+  assert.ok(reqs.length >= 4 && reqs.length <= 8, 'jumlah request wajar: ' + reqs.length);
+  assert.equal(await page.locator('text=tertunda').count(), 0);
+  assert.equal(page.errors.length, 0, page.errors.join('\n')); await ctx.close();
 });

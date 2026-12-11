@@ -33,14 +33,14 @@ function tcardHtml(t) {
   <div class="tm">
     <div class="r1"><span class="sy">${esc(t.sym.length > 8 ? t.sym.slice(0, 8) : t.sym)}<small>${esc(t.name)}</small></span><span class="mcv">MC <b class="f-mc"></b></span></div>
     <div class="r2"><span class="age f-age"></span>${icsRow(t)}<span class="vv">V <b class="f-v"></b></span></div>
-    <div class="r3"><span>${ico('user', 13)}<span class="f-h"></span></span><span>${ico('trash2', 13)}${t.kol}</span><span title="Beli/Jual (trade berhasil)">${ico('bag', 13)}<span class="f-bs"></span></span><span title="Akun yang mencari token ini">${ico('eye', 13)}<span class="f-views"></span></span><span class="txx">TX <u class="f-tx"></u></span></div>
+    <div class="r3"><span>${ico('user', 13)}<span class="f-h"></span></span><span title="KOL: belum tersedia">${ico('trash2', 13)}—</span><span title="Beli/Jual (trade berhasil)">${ico('bag', 13)}<span class="f-bs"></span></span><span title="Akun yang mencari token ini">${ico('eye', 13)}<span class="f-views"></span></span><span class="txx">TX <u class="f-tx"></u></span></div>
   </div>
   <div class="r4 f-tags"></div>
   <button class="qbuy" data-q aria-label="Beli cepat">${ico('bolt', 14)}<span>${S.settings.quick}</span></button></div>`;
 }
-function tagsHtml(t) {
-  const g = (v) => (v > 20 ? 'r' : v > 8 ? 'o' : 'g');
-  return `<span class="tg2 ${g(t.pct10 / 2.5)}">${ico('user', 13)}${t.pct10.toFixed(0)}%</span><span class="tg2 ${g(t.devPct)}">${ico('star', 13)}${t.devPct.toFixed(0)}%</span><span class="tg2 ${g(t.sniper)}">${ico('fire', 13)}${t.sniper.toFixed(0)}%</span><span class="tg2 ${g(t.bundler / 2)}">${ico('menu', 13)}${t.bundler.toFixed(0)}%</span><span class="taxv">Tax ${t.tax}%</span>`;
+function tagsHtml(t) { // top10/dev/sniper/bundler belum punya sumber data nyata -> tampil "—" (bukan angka sintetis); pajak adalah data nyata
+  const na = (n) => `<span class="tg2" title="Belum tersedia">${ico(n, 13)}—</span>`;
+  return `${na('user')}${na('star')}${na('fire')}${na('menu')}<span class="taxv">Tax ${t.tax}%</span>`;
 }
 const DASH = '—';
 function patchCard(el, t, m) {
@@ -184,11 +184,12 @@ export const FILTERS = [
   ['bundler', 'Bundler', '%', 1, 'bundler'], ['age', 'Waktu pembuatan', 'm', 1, 'age'],
 ];
 // holders/txs/vol berasal dari metrik backend untuk jendela `win` (null bila belum tersedia).
+const NO_DATA = new Set(['pct10', 'dev', 'sniper', 'bundler']); // belum ada sumber data nyata: tidak ditampilkan/tidak dipakai menyaring
 const valOf = (t, k, win) => { const m = getMetric(win, t.n); return ({ mc: t.mc, liq: liqUsd(t), holders: m ? m.holders : null, txs: m ? m.txs : null, vol: m ? m.volume : null, pct10: t.pct10, dev: t.devPct, sniper: t.sniper, bundler: t.bundler, age: ageSec(t) / 60 })[k]; };
 export const getFilters = (ns = 'trenches') => ({ ...emptyFilter(), ...getPref(ns).filter });
 export function passes(t, f = getFilters('trenches'), win = '1h') {
   if (f.platforms.length && !f.platforms.includes(t.platform)) return false;
-  for (const [k, , , mult] of FILTERS) { const r = f.ranges[k]; if (!r) continue; const v = valOf(t, k, win); if (v == null) return false; /* nilai tidak tersedia tidak bisa diverifikasi */ if (r.min != null && v < r.min * mult) return false; if (r.max != null && v > r.max * mult) return false; }
+  for (const [k, , , mult] of FILTERS) { const r = f.ranges[k]; if (!r || NO_DATA.has(k)) continue; const v = valOf(t, k, win); if (v == null) return false; /* nilai tidak tersedia tidak bisa diverifikasi */ if (r.min != null && v < r.min * mult) return false; if (r.max != null && v > r.max * mult) return false; }
   if (f.flags.includes('x') && !t.social.x) return false; if (f.flags.includes('tg') && !t.social.tg) return false; if (f.flags.includes('web') && !t.social.web) return false;
   if (f.flags.includes('rug') && t.rug) return false;
   return true;
@@ -213,7 +214,7 @@ export function filterSheet(onApply, ns = 'trenches') {
     const b = s.q('#fb'); b.innerHTML = `<div class="chips" style="padding:0 0 12px">${['Landasan', 'Penyaringan Dasar', 'Media Sosial'].map((x) => `<button class="chip ${x === tab ? 'on' : ''}" data-t="${x}">${x}</button>`).join('')}</div>`;
     if (tab === 'Landasan') b.insertAdjacentHTML('beforeend', `<label class="lbl">Pilih Platform</label><div class="grid3">${PLATFORMS.map((p) => `<button class="opt ${f.platforms.includes(p) ? 'on' : ''}" data-p="${p}">${p}</button>`).join('')}</div>`);
     else if (tab === 'Media Sosial') b.insertAdjacentHTML('beforeend', `<div class="grid2">${[['x', 'Twitter'], ['tg', 'Telegram'], ['web', 'Situs web'], ['rug', 'Sembunyikan token rug-risk']].map(([k, l]) => `<div class="chk ${f.flags.includes(k) ? 'on' : ''}" data-f="${k}"><i>${ico('check', 12)}</i>${l}</div>`).join('')}</div>`);
-    else b.insertAdjacentHTML('beforeend', FILTERS.map(([k, l, u]) => { const r = f.ranges[k] || {}; return `<label class="lbl">${l}</label><div class="range"><div class="field"><input data-r="${k}" data-e="min" type="number" placeholder="Min" value="${r.min ?? ''}"><em>${u}</em></div>-<div class="field"><input data-r="${k}" data-e="max" type="number" placeholder="Max" value="${r.max ?? ''}"><em>${u}</em></div></div>`; }).join(''));
+    else b.insertAdjacentHTML('beforeend', FILTERS.map(([k, l, u]) => { const r = f.ranges[k] || {}; if (NO_DATA.has(k)) return `<label class="lbl">${l} <small class="mut">(belum tersedia)</small></label><div class="range"><div class="field"><input disabled placeholder="Belum tersedia"><em>${u}</em></div>-<div class="field"><input disabled placeholder="Belum tersedia"><em>${u}</em></div></div>`; return `<label class="lbl">${l}</label><div class="range"><div class="field"><input data-r="${k}" data-e="min" type="number" placeholder="Min" value="${r.min ?? ''}"><em>${u}</em></div>-<div class="field"><input data-r="${k}" data-e="max" type="number" placeholder="Max" value="${r.max ?? ''}"><em>${u}</em></div></div>`; }).join(''));
   };
   draw();
   s.el.addEventListener('click', (e) => {

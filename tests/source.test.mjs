@@ -28,3 +28,11 @@ test('metrik aktivitas tidak kosmetik: tanpa tokenStats/volUsd/views dan tanpa M
   assert.ok(/rift_market_/.test(readFileSync(path.join(root, 'activity.js'), 'utf8')));
   assert.ok(/recordSearch/.test(feed) && !/addEventListener\('input'[^]{0,400}recordSearch/.test(feed), 'pencarian tidak boleh dicatat saat input berubah');
 });
+
+test('halaman token & feed tidak memakai data aktivitas/pemegang/trader sintetis', () => {
+  const tk = src.find(([f]) => f === 'pages/token.js')[1];
+  assert.ok(!/fakeHolders|fakeTrades|fakeTraders|Math\.random/.test(tk), 'token.js memakai data sintetis');
+  assert.ok(!/\bt\.(pct10|devPct|sniper|bundler|phish|kol|dev|insider|fresh)\b/.test(tk), 'token.js menampilkan atribut sintetis');
+  const feed = src.find(([f]) => f === 'pages/feed.js')[1];
+  assert.ok(!/t\.(pct10|devPct|sniper|bundler|kol)\b/.test(feed.replace(/const valOf[^\n]*\n/, '')), 'feed.js menampilkan atribut sintetis');
+});
