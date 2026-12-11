@@ -7,6 +7,7 @@ const sizes = process.argv.slice(2).map(Number).filter(Boolean);
 if (!sizes.length) sizes.push(100000, 1000000);
 const db = await createTestDb('bench');
 const pool = db.pool;
+await pool.query("update rift_config set value=0 where key='read_cache_ttl_sec'"); await pool.query("update rift_config set value=1000000 where key like 'read_%limit%'"); // benchmark mengukur query, bukan proteksi
 let rift_tok = 0;
 const ACCTS = 2000, TOKENS = 3000;
 const median = (a) => [...a].sort((x, y) => x - y)[Math.floor(a.length / 2)];

@@ -4,7 +4,7 @@ import { SKIP, createTestDb, signUp, asUser, q1, expectError, buy, sell, liveTok
 import { checkInvariants, assertInvariants } from './invariants.mjs';
 
 let db, pool, base;
-before(async () => { if (!SKIP) { db = await createTestDb('mktact'); pool = db.pool; base = await liveToken(pool, 60); } });
+before(async () => { if (!SKIP) { db = await createTestDb('mktact'); pool = db.pool; await pool.query("update rift_config set value=0 where key='read_cache_ttl_sec'"); base = await liveToken(pool, 60); } });
 after(async () => { if (db) { assertInvariants(assert, await checkInvariants(pool)); await db.drop(); } });
 
 let nextTok = 0; const tok = () => base + (nextTok++);

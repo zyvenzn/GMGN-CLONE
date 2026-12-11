@@ -5,7 +5,7 @@ import { SKIP, createTestDb, signUp, asUser, q1, expectError, buy, sell, liveTok
 import { checkInvariants, assertInvariants } from './invariants.mjs';
 
 let db, pool, base;
-before(async () => { if (!SKIP) { db = await createTestDb('mktaud'); pool = db.pool; base = await liveToken(pool, 80); } });
+before(async () => { if (!SKIP) { db = await createTestDb('mktaud'); pool = db.pool; await pool.query("update rift_config set value=0 where key='read_cache_ttl_sec'"); base = await liveToken(pool, 80); } });
 after(async () => { if (db) { assertInvariants(assert, await checkInvariants(pool)); await db.drop(); } });
 const PUB = ['rift_record_search(bigint)', 'rift_market_activity(text, bigint[])', 'rift_market_trending(text, integer)', 'rift_market_hot_searches(text, integer)'];
 const call = (uid, sql, params = []) => asUser(pool, uid, async (c) => (await c.query(sql, params)).rows[0].r);
