@@ -50,7 +50,7 @@ export function startGateway(pool) {
         if (!who || stats.expireNext) { stats.expireNext = false; if (who) access.delete(tok); return json(res, 401, { message: 'JWT expired' }); }
         if (url.pathname.startsWith('/rest/v1/rpc/')) {
           const fn = url.pathname.split('/').pop();
-          if (!/^rift_(buy|sell|get_state|ensure_account|server_time|get_preferences|set_preferences|watch_(get|create_group|rename_group|delete_group|set_item|import)|record_search|market_(activity|trending|hot_searches))$/.test(fn) || stats.hideRpc.has(fn)) {
+          if (!/^rift_(buy|sell|get_state|ensure_account|server_time|get_preferences|set_preferences|watch_(get|create_group|rename_group|delete_group|set_item|import)|record_search|token_(holders|traders|trades)|market_(activity|trending|hot_searches))$/.test(fn) || stats.hideRpc.has(fn)) {
             return json(res, 404, { code: 'PGRST202', message: `Could not find the function public.${fn} in the schema cache` });
           }
           if (stats.failRpc.has(fn)) return json(res, 503, { message: 'service unavailable' });
