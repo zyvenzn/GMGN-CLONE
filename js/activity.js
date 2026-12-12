@@ -15,6 +15,7 @@ export const A = {
   status: 'unknown',                // 'unknown' | 'ok' | 'unavailable' (RPC belum ada) | 'error' (gagal sementara, data lama dipertahankan)
   metrics: new Map(),               // `${win}:${n}` -> metrik token
   trend: {}, hot: {},               // win -> { tokens: [...], asOf }
+  tok: new Map(),                   // data detail token (Fase 2): 'holders:n' | 'traders:n:win' | 'trades:n' -> payload ternormalisasi
   asOf: 0,
 };
 const isMissingRpc = (e) => e instanceof ApiError && (e.status === 404 || e.code === 'PGRST202');
@@ -26,7 +27,7 @@ function note(e) {
   else if (A.status !== 'unavailable') A.status = 'error';
   if (e.code === 'not_authenticated') emit('session-expired');
 }
-export function resetActivity() { epoch++; A.status = 'unknown'; A.metrics.clear(); A.trend = {}; A.hot = {}; A.asOf = 0; inflight.clear(); recorded.clear(); emit('activity'); }
+export function resetActivity() { epoch++; A.status = 'unknown'; A.metrics.clear(); A.tok.clear(); A.trend = {}; A.hot = {}; A.asOf = 0; inflight.clear(); recorded.clear(); emit('activity'); }
 
 // Permintaan identik yang sedang berjalan dipakai bersama (tidak ada request ganda).
 const inflight = new Map();
@@ -75,6 +76,25 @@ export async function fetchHot(win, limit = 20) {
   } catch (e) { note(e); throw e; }
   emit('activity');
 }
+
+// ---------- data detail token (Fase 2) ----------
+// Pemegang (rift_positions qty>0), trader (fill sukses di jendela) dan transaksi terbaru semua pemain. Semua anonim dari server.
+// Total memakai definisi yang sama dengan rift_market_activity, sehingga sama dengan angka di Discover/Trenches/header token.
+export const getTokData = (kind, n, win = '') => A.tok.get(kind + ':' + n + (win ? ':' + win : '')) || null;
+async function fetchTok(key, fn, args, norm) {
+  try {
+    const e0 = epoch; const r = await once('tok|' + key, () => rpc(fn, args));
+    if (e0 !== epoch) return;
+    A.tok.set(key, norm(r)); note(null);
+  } catch (e) { note(e); throw e; }
+  emit('activity');
+}
+export const fetchHolders = (n, limit = 20) => fetchTok('holders:' + n, 'rift_token_holders', { p_token_no: n, p_limit: limit }, (r) => ({
+  total: num(r.total_holders), heldQty: num(r.held_qty), rows: (r.holders || []).map((x) => ({ rank: num(x.rank), qty: num(x.qty), share: num(x.share_pct), me: !!x.is_me })) }));
+export const fetchTraders = (n, win = '24h', limit = 20) => fetchTok('traders:' + n + ':' + win, 'rift_token_traders', { p_token_no: n, p_window: win, p_limit: limit }, (r) => ({
+  total: num(r.total_traders), asOf: num(r.as_of), rows: (r.traders || []).map((x) => ({ rank: num(x.rank), txs: num(x.txs), buys: num(x.buys), sells: num(x.sells), buyUsd: num(x.buy_usdc), sellUsd: num(x.sell_usdc), volume: num(x.volume_usdc), me: !!x.is_me })) }));
+export const fetchTrades = (n, limit = 30) => fetchTok('trades:' + n, 'rift_token_trades', { p_token_no: n, p_limit: limit }, (r) => ({
+  rows: (r.trades || []).map((x) => ({ at: num(x.at) * 1000, side: x.side, usd: num(x.usd), qty: num(x.qty), mc: num(x.mc), trader: num(x.trader), me: !!x.is_me })) }));
 
 // ---------- pencatatan pencarian ----------
 // Dipanggil HANYA saat pengguna memilih token dari hasil pencarian. Tidak menyimpan teks query. Tidak pernah menghalangi navigasi.

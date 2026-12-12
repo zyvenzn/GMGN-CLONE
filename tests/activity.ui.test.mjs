@@ -281,12 +281,13 @@ test('halaman token: Pemegang/Aktivitas/Trader/Dev/Indikator "Belum tersedia"; t
   reset(); const N = await tokenN(14); const { ctx, page } = await mk(); await signup(page, 'ui5@t.io');
   await page.goto(gw.url + `/#/token/t${N}`); await page.waitForSelector('#mt .tabs button[data-k="act"], #mt button[data-k="act"]');
   const tabTxt = async (k) => { await page.click(`#mt button[data-k="${k}"]`); await sleep(250); return (await page.textContent('#tc')).trim(); };
-  assert.match(await tabTxt('holders'), /Belum tersedia/); assert.equal(await page.locator('#tc table').count(), 0);
-  assert.match(await tabTxt('traders'), /Belum tersedia/); assert.equal(await page.locator('#tc table').count(), 0);
-  assert.match(await tabTxt('act'), /Hanya transaksi Anda/); assert.equal(await page.locator('#tc tr').count(), 0, 'tidak ada baris transaksi palsu');
+  const settled = async (k, re) => { await tabTxt(k); await pollFor(async () => re.test(await page.textContent('#tc'))); return (await page.textContent('#tc')).trim(); };
+  assert.match(await settled('holders', /Belum ada pemegang/), /Belum ada pemegang/); assert.equal(await page.locator('#tc table').count(), 0);
+  assert.match(await settled('traders', /Belum ada transaksi/), /Belum ada transaksi/); assert.equal(await page.locator('#tc table').count(), 0);
+  assert.match(await settled('act', /Belum ada transaksi pada token ini/), /Belum ada transaksi pada token ini/); assert.equal(await page.locator('#tc tr').count(), 0, 'tidak ada baris transaksi palsu');
   await sleep(6000); assert.equal(await page.locator('#tc tr').count(), 0, 'tidak ada transaksi acak yang muncul seiring waktu');
   const dev = await tabTxt('dev'); assert.match(dev, /Belum tersedia/); assert.ok(!/\d+(\.\d+)?%/.test(dev), 'tanpa persentase dev sintetis');
-  await page.click('#mt button[data-k="act"]'); await page.click('[data-b]:first-child'); await pollFor(async () => (await page.locator('#tc tr').count()) === 2, 8000);
+  await page.click('#mt button[data-k="act"]'); await page.click('[data-as="mine"]'); assert.match(await page.textContent('#tc'), /Hanya transaksi akun Anda/); if (!(await page.locator('[data-b]').count())) await page.locator('[data-x]').first().click(); await page.click('[data-b]:first-child'); await pollFor(async () => (await page.locator('#tc tr').count()) === 2, 8000);
   assert.equal(await page.locator('#tc tr').count(), 2); assert.match(await page.textContent('#tc'), /Anda/); // header + 1 transaksi sendiri
   await page.click('#info'); await page.waitForSelector('.sheet'); await page.click('.sheet [data-k="data"]').catch(() => {});
   const sheetTxt = await page.textContent('.sheet'); assert.match(sheetTxt, /belum tersedia/i);
@@ -323,4 +324,52 @@ test('rate limit baca tidak mengganggu polling normal 15 dtk (Favorit 150 token 
   assert.ok(reqs.length >= 4 && reqs.length <= 8, 'jumlah request wajar: ' + reqs.length);
   assert.equal(await page.locator('text=tertunda').count(), 0);
   assert.equal(page.errors.length, 0, page.errors.join('\n')); await ctx.close();
+});
+
+// ---------------- Fase 2: integritas data token (pemegang / trader / transaksi) ----------------
+const hdrHold = (page) => page.textContent('#hold').then((x) => x.trim());
+test('Fase 2: tab Pemegang/Trader/Aktivitas menampilkan data nyata anonim; konsisten dengan header, Discover, dan Trenches', { skip: SKIP }, async () => {
+  reset(); const N = await tokenN(30);
+  const me = 'p2me@t.io', o1 = await dbUser('p2o1@t.io'), o2 = await dbUser('p2o2@t.io');
+  const { ctx, page } = await mk(); await signup(page, me); // akun saya dibuat lewat UI
+  await trade(me, N, 100); await trade(o1, N, 300); await trade(o2, N, 50);
+  await asUser(db.pool, await uidOf(o2), (c) => c.query('select public.rift_sell($1::bigint,null,100,$2,null,3000)', [N, key()])); // o2 menutup posisi
+  await page.goto(gw.url + `/#/token/t${N}`); await page.waitForSelector('#mt');
+  await pollFor(async () => (await hdrHold(page)) === '2'); assert.equal(await hdrHold(page), '2', 'header = posisi aktif (o2 sudah tutup)');
+  await page.click('#mt button[data-k="holders"]'); await page.waitForSelector('#tc table');
+  assert.equal(await page.locator('#tc tr').count(), 3, 'header + 2 pemegang');
+  const hTxt = await page.textContent('#tc'); assert.match(hTxt, /2 pemegang/); assert.match(hTxt, /Anda/); assert.ok(!/[0-9a-f]{8}-[0-9a-f]{4}-/i.test(hTxt) && !/@t\.io/.test(hTxt), 'tanpa UUID/email');
+  assert.equal(await page.locator('#tc tr').nth(1).textContent().then((x) => /Anda/.test(x)), false, 'pemegang terbesar (o1) bukan saya');
+  await page.click('#mt button[data-k="traders"]'); await page.waitForSelector('#tc table');
+  assert.match(await page.textContent('#tc'), /3 trader/); assert.equal(await page.locator('#tc tr').count(), 4, 'header + 3 trader (o2 tetap trader walau sudah menjual)');
+  await page.click('[data-tw="1h"]'); await page.waitForFunction(() => /3 trader/.test(document.querySelector('#tc').textContent));
+  await page.click('#mt button[data-k="act"]'); await page.waitForSelector('#tc table');
+  assert.equal(await page.locator('#tc tr').count(), 5, 'header + 4 transaksi nyata (3 beli + 1 jual)');
+  const aTxt = await page.textContent('#tc'); assert.match(aTxt, /Pelaku/); assert.match(aTxt, /Trader #\d/); assert.equal((aTxt.match(/Anda/g) || []).length, 1 + 0, 'hanya transaksi saya ditandai (satu baris)');
+  await page.click('[data-as="mine"]'); assert.equal(await page.locator('#tc tr').count(), 0, 'chip Saya: transaksi lokal sesi ini kosong (data pasar tidak dicampur)');
+  // konsistensi lintas halaman: Discover (Age 1h) dan Trenches (1h) memakai definisi sama
+  const m = await db.pool.query("select rift_private.market_activity(rift_private.now_ts(), '1h', array[$1::bigint]) r", [N]); const row = m.rows[0].r.tokens[0];
+  assert.equal(row.holders, 2); assert.equal(row.traders, 3);
+  await page.goto(gw.url + '/#/parit'); await page.waitForSelector('.tcard');
+  assert.equal(page.errors.length, 0, page.errors.join('\n')); await ctx.close();
+});
+
+test('Fase 2: isolasi akun & tanpa data — akun lain melihat baris sendiri sebagai "Anda", token kosong jujur, tidak ada angka acak', { skip: SKIP }, async () => {
+  reset(); const N = await tokenN(31);
+  const a = 'p2a@t.io', b = await dbUser('p2b@t.io');
+  const { ctx, page } = await mk(); await signup(page, a); await trade(a, N, 120); await trade(b, N, 80);
+  await page.goto(gw.url + `/#/token/t${N}`); await page.waitForSelector('#mt'); await page.click('#mt button[data-k="holders"]'); await page.waitForSelector('#tc table');
+  const rowsMine = await page.$$eval('#tc tr', (r) => r.filter((x) => /Anda/.test(x.textContent)).length); assert.equal(rowsMine, 1);
+  const empty = await tokenN(900); await page.goto(gw.url + `/#/token/t${empty}`); await page.waitForSelector('#mt'); await page.click('#mt button[data-k="holders"]');
+  await pollFor(async () => /Belum ada pemegang/.test(await page.textContent('#tc'))); assert.match(await page.textContent('#tc'), /Belum ada pemegang/);
+  assert.equal(await hdrHold(page), '0');
+  assert.equal(page.errors.length, 0, page.errors.join('\n')); await ctx.close();
+});
+
+test('Fase 2: layanan data token tidak tersedia / gagal => pesan jujur, tanpa angka karangan', { skip: SKIP }, async () => {
+  reset(); const N = await tokenN(15); const { ctx, page } = await mk(); await signup(page, 'p2u@t.io');
+  gw.stats.hideRpc = new Set(['rift_token_holders', 'rift_token_traders', 'rift_token_trades']);
+  await page.goto(gw.url + `/#/token/t${N}`); await page.waitForSelector('#mt');
+  for (const k of ['holders', 'traders', 'act']) { await page.click(`#mt button[data-k="${k}"]`); await pollFor(async () => /Belum tersedia/.test(await page.textContent('#tc'))); assert.match(await page.textContent('#tc'), /Belum tersedia/, k); assert.equal(await page.locator('#tc tr').count(), 0); }
+  reset(); await ctx.close();
 });

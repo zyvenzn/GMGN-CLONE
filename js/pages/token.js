@@ -5,8 +5,9 @@ import { isWatched, loadWatch } from '../watchlist.js';
 import { collectionSheet } from './watch-ui.js';
 import { $, $$, h, ico, usd, num, pct, price, amt, ageStr, cls, avatar, sheet, pickSheet, tabs, toast, empty, flash, esc, copy } from '../ui.js';
 import { back } from '../main.js';
+import { MKT } from '../market.js';
 import { openDeposit } from './feed.js';
-import { getMetric, fetchActivity, createPoller } from '../activity.js';
+import { A, getMetric, getTokData, fetchActivity, fetchHolders, fetchTraders, fetchTrades, createPoller } from '../activity.js';
 
 const INTERVALS = { '1s': 1, '3s': 3, '5s': 5, '15s': 15, '30s': 30, '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800, '1H': 3600, '4H': 14400, '12H': 43200, '1D': 86400 };
 
@@ -29,7 +30,7 @@ export function page({ id }) {
       <div class="ind" id="ind"></div>
       <div id="pos"></div>
       <div class="mini-tabs" id="mt"></div>
-      <div id="tc" style="min-height:160px"></div>
+      <div id="tc" style="min-height:420px"></div>
       <div style="height:12px"></div>
     </div>
     <div class="tpanel" id="tp"></div></div>`);
@@ -71,18 +72,53 @@ export function page({ id }) {
   }
 
   // lower tabs
-  const mt = tabs([{ k: 'holders', l: 'Pemegang' }, { k: 'act', l: 'Aktivitas' }, { k: 'traders', l: 'Trader' }, { k: 'orders', l: 'Pesanan' }, { k: 'mine', l: 'Kepemilikan' }, { k: 'dev', l: 'Dev Token' }, { k: 'liq', l: 'Liq' }, { k: 'pool', l: 'Informasi Kolam' }], tab, { cls: 'sm', onChange: (k) => { tab = k; drawTab(); } });
+  const mt = tabs([{ k: 'holders', l: 'Pemegang' }, { k: 'act', l: 'Aktivitas' }, { k: 'traders', l: 'Trader' }, { k: 'orders', l: 'Pesanan' }, { k: 'mine', l: 'Kepemilikan' }, { k: 'dev', l: 'Dev Token' }, { k: 'liq', l: 'Liq' }, { k: 'pool', l: 'Informasi Kolam' }], tab, { cls: 'sm', onChange: (k) => { tab = k; drawTab(); poll.refresh(); } });
   $('#mt', el).append(mt); mt.style.padding = '0';
+
+  // ---- tab data pasar (Fase 2): semua dari RPC server (rift_positions / rift_trades), anonim ----
+  let trWin = '24h', actSub = 'market';
+  const dataMsg = (hasData) => (hasData ? '' : A.status === 'unavailable' ? empty('Belum tersedia — layanan data token belum aktif di server.') : A.status === 'error' ? empty('Gagal memuat data. Mencoba lagi otomatis…') : empty('Memuat…'));
+  const chipRow = (items, cur, attr) => `<div class="chips" style="padding:8px 14px">${items.map(([k, l]) => `<button class="chip ${k === cur ? 'on' : ''}" ${attr}="${k}">${l}</button>`).join('')}</div>`;
+  const drawHolders = (c) => {
+    const d = getTokData('holders', t.n);
+    if (!d) { c.innerHTML = dataMsg(false); return; }
+    c.innerHTML = d.total === 0 ? empty('Belum ada pemegang — belum ada akun yang memegang token ini.')
+      : `<div class="mut" style="padding:8px 14px;font-size:12px">${d.total} pemegang (posisi aktif). Persentase = bagian dari total token yang dipegang pemain simulasi, bukan dari total pasokan. Identitas akun tidak ditampilkan.</div><table class="tbl"><tr><th>#</th><th>Pemegang</th><th>% dipegang</th><th>Jumlah</th></tr>${d.rows.map((r) => `<tr${r.me ? ' style="background:var(--s1)"' : ''}><td>${r.rank}</td><td>${r.me ? '<b>Anda</b>' : 'Pemegang #' + r.rank}</td><td>${r.share.toFixed(2)}%</td><td>${num(r.qty, 2)}</td></tr>`).join('')}</table>${d.total > d.rows.length ? `<div class="mut" style="padding:8px 14px;font-size:12px">Menampilkan ${d.rows.length} teratas dari ${d.total}.</div>` : ''}`;
+  };
+  const drawTraders = (c) => {
+    const d = getTokData('traders', t.n, trWin);
+    const chips = chipRow([['1h', '1j'], ['6h', '6j'], ['24h', '24j']], trWin, 'data-tw');
+    if (!d) { c.innerHTML = chips + dataMsg(false); bindChips(c, '[data-tw]', 'tw', (k) => { trWin = k; }); return; }
+    c.innerHTML = chips + (d.total === 0 ? empty('Belum ada transaksi pada jendela ini.')
+      : `<div class="mut" style="padding:0 14px 8px;font-size:12px">${d.total} trader (akun berbeda dengan transaksi berhasil dalam jendela ini), urut volume. Identitas akun tidak ditampilkan.</div><table class="tbl"><tr><th>#</th><th>Trader</th><th>Beli</th><th>Jual</th><th>Tx</th></tr>${d.rows.map((r) => `<tr${r.me ? ' style="background:var(--s1)"' : ''}><td>${r.rank}</td><td>${r.me ? '<b>Anda</b>' : 'Trader #' + r.rank}</td><td class="up">${usd(r.buyUsd)}</td><td class="dn">${usd(r.sellUsd)}</td><td>${r.txs}</td></tr>`).join('')}</table>${d.total > d.rows.length ? `<div class="mut" style="padding:8px 14px;font-size:12px">Menampilkan ${d.rows.length} teratas dari ${d.total}.</div>` : ''}`);
+    bindChips(c, '[data-tw]', 'tw', (k) => { trWin = k; });
+  };
+  const drawAct = (c) => {
+    const chips = chipRow([['market', 'Pasar'], ['mine', 'Saya']], actSub, 'data-as');
+    let body;
+    if (actSub === 'mine') {
+      const mine = S.trades.filter((x) => x.tid === t.id).sort((a, b) => b.at - a.at).slice(0, 30);
+      body = `<div class="mut" style="padding:0 14px 8px;font-size:12px">Hanya transaksi akun Anda.</div>${mine.length ? `<table class="tbl"><tr><th>Waktu</th><th>Tipe</th><th>USD</th><th>Pelaku</th></tr>${mine.map((x) => `<tr style="background:var(--s1)"><td>${ageStr((Date.now() - x.at) / 1000)}</td><td class="${x.side === 'buy' ? 'up' : 'dn'}">${x.side === 'buy' ? 'Beli' : 'Jual'}</td><td>${usd(x.usd)}</td><td><b>Anda</b></td></tr>`).join('')}</table>` : empty('Belum ada transaksi Anda pada token ini')}`;
+    } else {
+      const d = getTokData('trades', t.n);
+      body = !d ? dataMsg(false) : d.rows.length === 0 ? empty('Belum ada transaksi pada token ini.')
+        : `<div class="mut" style="padding:0 14px 8px;font-size:12px">Transaksi simulasi nyata semua pemain (anonim). “Trader #n” hanya pembeda dalam daftar ini, bukan identitas.</div><table class="tbl"><tr><th>Waktu</th><th>Tipe</th><th>USD</th><th>Pelaku</th></tr>${d.rows.map((x) => `<tr${x.me ? ' style="background:var(--s1)"' : ''}><td>${ageStr((Date.now() - x.at) / 1000)}</td><td class="${x.side === 'buy' ? 'up' : 'dn'}">${x.side === 'buy' ? 'Beli' : 'Jual'}</td><td>${usd(x.usd)}</td><td>${x.me ? '<b>Anda</b>' : 'Trader #' + x.trader}</td></tr>`).join('')}</table>`;
+    }
+    c.innerHTML = chips + body; bindChips(c, '[data-as]', 'as', (k) => { actSub = k; });
+  };
+  const bindChips = (c, sel, key, set) => $$(sel, c).forEach((b) => (b.onclick = () => { set(b.dataset[key]); drawTab(); poll.refresh(); }));
+  // data yang dibutuhkan tab aktif (selain metrik 24h token ini)
+  const tabFetch = () => (tab === 'holders' ? fetchHolders(t.n) : tab === 'traders' ? fetchTraders(t.n, trWin) : tab === 'act' && actSub === 'market' ? fetchTrades(t.n) : null);
   const drawTab = () => {
     const c = $('#tc', el);
-    if (tab === 'holders') c.innerHTML = empty('Belum tersedia — daftar pemegang per alamat belum memiliki sumber data nyata. Jumlah pemegang (posisi > 0) ada di Informasi Kolam.');
-    else if (tab === 'act') { const mine = S.trades.filter((x) => x.tid === t.id).sort((a, b) => b.at - a.at).slice(0, 30); c.innerHTML = `<div class="mut" style="padding:8px 14px;font-size:12px">Hanya transaksi Anda. Aktivitas transaksi pasar per dompet belum tersedia.</div>${mine.length ? `<table class="tbl"><tr><th>Waktu</th><th>Tipe</th><th>USD</th><th>Dompet</th></tr>${mine.map((x) => `<tr style="background:var(--s1)"><td>${ageStr((Date.now() - x.at) / 1000)}</td><td class="${x.side === 'buy' ? 'up' : 'dn'}">${x.side === 'buy' ? 'Beli' : 'Jual'}</td><td>${usd(x.usd)}</td><td><b>Anda</b></td></tr>`).join('')}</table>` : empty('Belum ada transaksi Anda pada token ini')}`; }
-    else if (tab === 'traders') c.innerHTML = empty('Belum tersedia — peringkat trader per token belum memiliki sumber data nyata.');
+    if (tab === 'holders') drawHolders(c);
+    else if (tab === 'act') drawAct(c);
+    else if (tab === 'traders') drawTraders(c);
     else if (tab === 'orders') { const o = S.orders.filter((x) => x.tid === t.id); c.innerHTML = o.length ? `<div class="list">${o.map((x) => `<div class="hrow"><div class="grow"><b class="${x.side === 'buy' ? 'up' : 'dn'}">${x.side === 'buy' ? 'Beli' : 'Jual'} ${x.side === 'buy' ? x.amount + ' USDC' : x.amount + '%'}</b><small>Saat MC ${x.cond} ${usd(x.mc)}</small></div><button class="btn ghost sm" data-co="${x.id}">Batalkan</button></div>`).join('')}</div>` : empty('Belum ada pesanan limit'); $$('[data-co]', c).forEach((b) => (b.onclick = () => { cancelOrder(b.dataset.co); drawTab(); toast('Order dibatalkan'); })); }
     else if (tab === 'mine') { const p = S.positions[t.id]; c.innerHTML = p && p.qty > 0 ? `<div style="padding:14px"><div class="stat"><span>Saldo token</span><b>${num(p.qty, 2)} ${t.sym}</b></div><div class="stat"><span>Nilai</span><b>${amt(posValueUsdc(p), 4)} USDC (${usd(posValueUsdc(p))})</b></div><div class="stat"><span>Total diinvestasikan</span><b>${amt(p.invested, 4)} USDC</b></div><div class="stat"><span>Terjual</span><b>${amt(p.sold, 4)} USDC</b></div><div class="stat"><span>PnL</span><b class="${cls(pnlUsdc(p))}">${pnlUsdc(p) >= 0 ? '+' : ''}${amt(pnlUsdc(p), 4)} USDC</b></div><div class="stat"><span>Rata-rata MC beli</span><b>${usd(p.avgMc)}</b></div>${p.tpsl ? `<div class="stat"><span>TP/SL aktif</span><b>${p.tpsl.map((r) => `${r.at > 0 ? '+' : ''}${r.at}% → ${r.sell}%${r.done ? ' ✓' : ''}`).join(' · ')}</b></div>` : ''}</div>` : empty('Anda belum memiliki token ini'); }
     else if (tab === 'dev') c.innerHTML = `<div style="padding:14px"><div class="stat"><span>Dompet Dev</span><b>—</b></div><div class="stat"><span>Kepemilikan Dev</span><b>—</b></div><div class="stat"><span>Dev belum menjual</span><b>—</b></div><div class="stat"><span>Token dibuat Dev</span><b>—</b></div><div class="stat"><span>Migrasi Dev</span><b>—</b></div><div class="mut" style="font-size:12px;margin-top:8px">Belum tersedia: data dev belum memiliki sumber nyata di simulasi ini.</div></div>`;
     else if (tab === 'liq') c.innerHTML = `<div style="padding:14px"><div class="kvg"><div><small>Semua Pool</small>${usd(liqUsd(t))}</div><div><small>Jumlah Pool</small>1</div><div><small>Pelacak LP</small>—</div><div><small>Terkunci</small>${t.mc > 69000 ? '100%' : 'Kurva'}</div></div><div class="alert">Likuiditas berasal dari kurva bonding (simulasi). Harga bergerak sesuai arus beli/jual.</div></div>`;
-    else c.innerHTML = `<div style="padding:6px 14px">${[['Total likuiditas', usd(liqUsd(t))], ['Kapitalisasi pasar', usd(t.mc)], ['Pemegang', mHold(t)], ['Total pasokan', '1.00B'], ['Pencipta', '—'], ['Platform', t.platform], ['Token Created At', new Date(t.created).toLocaleString('id-ID')], ['Kolam Dibuat', new Date(t.created + 4000).toLocaleString('id-ID')]].map(([a, b]) => `<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('')}</div>`;
+    else c.innerHTML = `<div style="padding:6px 14px">${[['Total likuiditas', usd(liqUsd(t))], ['Kapitalisasi pasar', usd(t.mc)], ['Pemegang', mHold(t)], ['Total pasokan', num(MKT.supply, 0)], ['Pencipta', '—'], ['Platform', '—'], ['Token Created At', new Date(t.created).toLocaleString('id-ID')], ['Kolam Dibuat', new Date(t.created + 4000).toLocaleString('id-ID')]].map(([a, b]) => `<div class="stat"><span>${a}</span><b>${b}</b></div>`).join('')}</div>`;
   };
 
   // trading panel
@@ -158,8 +194,8 @@ export function page({ id }) {
   });
   const off2 = on('portfolio', () => { paint(); drawPanel(); });
   // metrik aktivitas nyata token ini (24h), polling 15 dtk saat halaman terlihat
-  const poll = createPoller(() => fetchActivity('24h', [t.n]));
-  const offA = on('activity', paint), offTr = on('trade-done', () => poll.refresh());
+  const poll = createPoller(() => Promise.allSettled([fetchActivity('24h', [t.n]), tabFetch()]));
+  const offA = on('activity', () => { paint(); if (tab === 'holders' || tab === 'traders' || tab === 'act') drawTab(); }), offTr = on('trade-done', () => poll.refresh());
   poll.start();
   return { el, destroy() { poll.stop(); off(); off2(); offA(); offTr(); } };
 }

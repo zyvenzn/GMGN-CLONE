@@ -33,6 +33,11 @@ test('halaman token & feed tidak memakai data aktivitas/pemegang/trader sintetis
   const tk = src.find(([f]) => f === 'pages/token.js')[1];
   assert.ok(!/fakeHolders|fakeTrades|fakeTraders|Math\.random/.test(tk), 'token.js memakai data sintetis');
   assert.ok(!/\bt\.(pct10|devPct|sniper|bundler|phish|kol|dev|insider|fresh)\b/.test(tk), 'token.js menampilkan atribut sintetis');
+  assert.ok(!/\bt\.(platform|social)\b/.test(tk), 'token.js menampilkan platform/sosial sintetis');
+  const fd = src.find(([f]) => f === 'pages/feed.js')[1];
+  assert.ok(!/\bt\.(platform|social)\b/.test(fd), 'feed.js memakai platform/sosial sintetis untuk tampilan/filter');
+  const ac = src.find(([f]) => f === 'activity.js')[1];
+  for (const fn of ['rift_token_holders', 'rift_token_traders', 'rift_token_trades']) assert.ok(ac.includes(fn), fn + ' dipakai sebagai sumber tab token');
   const feed = src.find(([f]) => f === 'pages/feed.js')[1];
   assert.ok(!/t\.(pct10|devPct|sniper|bundler|kol)\b/.test(feed.replace(/const valOf[^\n]*\n/, '')), 'feed.js menampilkan atribut sintetis');
 });

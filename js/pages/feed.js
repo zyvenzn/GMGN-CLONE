@@ -25,7 +25,7 @@ const BD = ['#ff6a3d', '#ff4d4d', '#ff8a3d', '#3ddc84'];
 const bdOf = (t) => (progress(t) >= 100 ? '#4aa8ff' : BD[t.hue % BD.length]);
 const circ = (n, extra = '') => `<span class="cic ${extra}">${ico(n, 12)}</span>`;
 function icsRow(t) {
-  return `<span class="ics">${circ('pin', 'b')}${t.social.web ? circ('globe') : ''}${circ('menu', 'p')}${circ('search')}</span>`;
+  return `<span class="ics">${circ('pin', 'b')}${circ('menu', 'p')}${circ('search')}</span>`;
 }
 function tcardHtml(t) {
   return `<div class="tcard" data-id="${t.id}">
@@ -188,9 +188,8 @@ const NO_DATA = new Set(['pct10', 'dev', 'sniper', 'bundler']); // belum ada sum
 const valOf = (t, k, win) => { const m = getMetric(win, t.n); return ({ mc: t.mc, liq: liqUsd(t), holders: m ? m.holders : null, txs: m ? m.txs : null, vol: m ? m.volume : null, pct10: t.pct10, dev: t.devPct, sniper: t.sniper, bundler: t.bundler, age: ageSec(t) / 60 })[k]; };
 export const getFilters = (ns = 'trenches') => ({ ...emptyFilter(), ...getPref(ns).filter });
 export function passes(t, f = getFilters('trenches'), win = '1h') {
-  if (f.platforms.length && !f.platforms.includes(t.platform)) return false;
   for (const [k, , , mult] of FILTERS) { const r = f.ranges[k]; if (!r || NO_DATA.has(k)) continue; const v = valOf(t, k, win); if (v == null) return false; /* nilai tidak tersedia tidak bisa diverifikasi */ if (r.min != null && v < r.min * mult) return false; if (r.max != null && v > r.max * mult) return false; }
-  if (f.flags.includes('x') && !t.social.x) return false; if (f.flags.includes('tg') && !t.social.tg) return false; if (f.flags.includes('web') && !t.social.web) return false;
+  
   if (f.flags.includes('rug') && t.rug) return false;
   return true;
 }
@@ -212,8 +211,8 @@ export function filterSheet(onApply, ns = 'trenches') {
   const s = sheet({ title: 'Pilih&nbsp;&nbsp;<span style="color:var(--tx3);font-weight:400">Penyaring</span>', right: '<button id="rs">Atur Ulang</button>', tall: true, body: '<div id="fb"></div>', foot: '<div class="row2"><button class="btn ghost c">Batal</button><button class="btn white o">Konfirmasi</button></div>' });
   const draw = () => {
     const b = s.q('#fb'); b.innerHTML = `<div class="chips" style="padding:0 0 12px">${['Landasan', 'Penyaringan Dasar', 'Media Sosial'].map((x) => `<button class="chip ${x === tab ? 'on' : ''}" data-t="${x}">${x}</button>`).join('')}</div>`;
-    if (tab === 'Landasan') b.insertAdjacentHTML('beforeend', `<label class="lbl">Pilih Platform</label><div class="grid3">${PLATFORMS.map((p) => `<button class="opt ${f.platforms.includes(p) ? 'on' : ''}" data-p="${p}">${p}</button>`).join('')}</div>`);
-    else if (tab === 'Media Sosial') b.insertAdjacentHTML('beforeend', `<div class="grid2">${[['x', 'Twitter'], ['tg', 'Telegram'], ['web', 'Situs web'], ['rug', 'Sembunyikan token rug-risk']].map(([k, l]) => `<div class="chk ${f.flags.includes(k) ? 'on' : ''}" data-f="${k}"><i>${ico('check', 12)}</i>${l}</div>`).join('')}</div>`);
+    if (tab === 'Landasan') b.insertAdjacentHTML('beforeend', `<label class="lbl">Pilih Platform <small class="mut">(belum tersedia)</small></label><div class="mut" style="font-size:12px">Platform peluncuran token belum memiliki sumber data nyata di simulasi ini, sehingga tidak dipakai untuk menyaring.</div>`);
+    else if (tab === 'Media Sosial') b.insertAdjacentHTML('beforeend', `<div class="mut" style="font-size:12px;margin-bottom:8px">Twitter, Telegram, dan Situs web: belum tersedia (belum ada sumber data nyata), tidak dipakai menyaring.</div><div class="grid2">${[['rug', 'Sembunyikan token rug-risk']].map(([k, l]) => `<div class="chk ${f.flags.includes(k) ? 'on' : ''}" data-f="${k}"><i>${ico('check', 12)}</i>${l}</div>`).join('')}</div>`);
     else b.insertAdjacentHTML('beforeend', FILTERS.map(([k, l, u]) => { const r = f.ranges[k] || {}; if (NO_DATA.has(k)) return `<label class="lbl">${l} <small class="mut">(belum tersedia)</small></label><div class="range"><div class="field"><input disabled placeholder="Belum tersedia"><em>${u}</em></div>-<div class="field"><input disabled placeholder="Belum tersedia"><em>${u}</em></div></div>`; return `<label class="lbl">${l}</label><div class="range"><div class="field"><input data-r="${k}" data-e="min" type="number" placeholder="Min" value="${r.min ?? ''}"><em>${u}</em></div>-<div class="field"><input data-r="${k}" data-e="max" type="number" placeholder="Max" value="${r.max ?? ''}"><em>${u}</em></div></div>`; }).join(''));
   };
   draw();
