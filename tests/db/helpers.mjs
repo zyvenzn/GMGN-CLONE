@@ -13,7 +13,15 @@ export const ADMIN_URL = process.env.RIFT_TEST_PG_URL || '';
 export const hasPg = Boolean(ADMIN_URL);
 export const SKIP = hasPg ? false : 'RIFT_TEST_PG_URL belum di-set (butuh PostgreSQL)';
 
-export async function createTestDb(name) {
+// Terapkan migrasi berurutan; `after` (nama berkas) = hanya yang SETELAH berkas itu; `through` = hanya sampai & termasuk berkas itu.
+export async function applyMigrations(pool, { after, through } = {}) {
+  const dir = path.join(root, 'supabase/migrations');
+  const files = readdirSync(dir).filter((x) => x.endsWith('.sql')).sort().filter((f) => (!after || f > after) && (!through || f <= through));
+  for (const f of files) await pool.query(readFileSync(path.join(dir, f), 'utf8'));
+  return files;
+}
+
+export async function createTestDb(name, opts = {}) {
   const admin = new pg.Client({ connectionString: ADMIN_URL });
   await admin.connect();
   const db = `rift_t_${name}_${process.pid}`;
@@ -25,10 +33,7 @@ export async function createTestDb(name) {
   const pool = new pg.Pool({ connectionString: url.toString(), max: 35 });
   pool.on('error', () => {}); // koneksi idle yang diputus saat DB di-drop bukan kegagalan tes
   await pool.query(readFileSync(path.join(root, 'tests/db/auth-shim.sql'), 'utf8'));
-  const dir = path.join(root, 'supabase/migrations');
-  for (const f of readdirSync(dir).filter((x) => x.endsWith('.sql')).sort()) {
-    await pool.query(readFileSync(path.join(dir, f), 'utf8'));
-  }
+  await applyMigrations(pool, { through: opts.through });
   return {
     pool,
     async drop() {

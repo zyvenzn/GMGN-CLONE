@@ -40,3 +40,19 @@ test('token belum lahir -> null di SQL dan JS; dumping & pajak identik', { skip:
     assert.equal(d.rows[0].tax, taxBps(n), `tax n=${n}`);
   }
 });
+
+test('token rug berumur jam–hari: token_mc tidak melempar underflow dan tetap identik dengan JS', { skip: SKIP }, async () => {
+  let rugs = 0;
+  for (let n = 0; n < 3000 && rugs < 40; n++) {
+    if (!(u(n, 11) < 0.16)) continue; rugs++;
+    for (const age of [3600, 6000, 7000, 12000, 86400, 400000]) {
+      const t = birth(n) + age;
+      const r = await db.pool.query('select rift_private.token_mc($1::bigint,$2::double precision) as v', [n, t]);
+      assert.ok(Math.abs(Number(r.rows[0].v) - mc(n, t)) / mc(n, t) < 1e-9, `n=${n} age=${age}`);
+    }
+  }
+  assert.ok(rugs >= 40);
+  // sapuan: tidak ada token (umur apa pun) yang membuat token_mc melempar
+  const bad = await db.pool.query(`select count(*)::int n from (select n, rift_private.token_mc(n, rift_private.mkt_birth(n) + 90000) v from generate_series(0, 4000) n) x where v is null`);
+  assert.equal(bad.rows[0].n, 0);
+});
