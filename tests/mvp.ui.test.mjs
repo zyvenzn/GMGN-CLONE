@@ -59,7 +59,7 @@ for (const [w, h] of VIEWPORTS) {
     await page.goto(gw.url + '/#/parit'); await page.waitForSelector('.tcard'); assert.ok(await noOverflow(page), 'Trenches overflow');
     await page.goto(gw.url + `/#/token/t${N}`); await page.waitForSelector('#cv'); assert.ok(await waitState(page, 'ok'), 'chart ok'); assert.ok(await noOverflow(page), 'token overflow');
     for (const k of ['holders', 'traders', 'act']) { await page.click(`#mt button[data-k="${k}"]`); await pollFor(async () => !/Memuat/.test(await page.textContent('#tc'))); assert.ok(await noOverflow(page), `${k} overflow`); }
-    const y0 = await page.$eval('#mt', (e) => e.getBoundingClientRect().y); await sleep(1800); assert.equal(await page.$eval('#mt', (e) => e.getBoundingClientRect().y), y0, 'layout bergeser/berkedip');
+    const y0 = await page.$eval('#mt', (e) => e.getBoundingClientRect().y); await sleep(1800); assert.ok(Math.abs((await page.$eval('#mt', (e) => e.getBoundingClientRect().y)) - y0) < 1, 'layout bergeser/berkedip'); // toleransi <1px: jitter sub-piksel dari lebar digit harga
     await page.click('#info2'); await page.waitForSelector('.sheet'); assert.ok(await inView(page, '.sheet'), 'sheet di luar layar'); await closeSheet(page);
     await page.waitForSelector('#cv'); await expand(page);
     const amt = Number(await page.evaluate(() => document.querySelector('[data-b]').dataset.b));

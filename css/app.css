@@ -417,3 +417,24 @@ html,body{font-size:15px}
 /* Fase 3: overlay status chart (tidak mengubah tinggi .chart) */
 .chart .cst{position:absolute;left:0;right:54px;top:0;bottom:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 24px;font-size:13px;color:var(--tx2);pointer-events:none}
 .chart .cst.badge{top:auto;bottom:6px;height:auto;right:auto;left:8px;padding:2px 8px;border-radius:6px;background:var(--s2);font-size:11px}
+
+/* ---- layar autentikasi RIFT (tema ungu) ---- */
+.auth{min-height:100%;min-height:100dvh;display:flex;flex-direction:column;align-items:center;padding:24px 16px 14px;background:#050508;position:relative;overflow:hidden}
+.auth::before{content:"";position:absolute;left:50%;top:-60px;width:560px;height:560px;transform:translateX(-50%);background:radial-gradient(circle,rgba(139,92,246,.38) 0%,rgba(109,40,217,.16) 40%,transparent 70%);pointer-events:none}
+.auth>*{position:relative}
+.auth-main{flex:1;width:100%;max-width:380px;display:flex;flex-direction:column;justify-content:center}
+.auth-brand{text-align:center;margin-bottom:16px}
+.auth-logo{width:132px;height:132px;display:block;margin:0 auto;image-rendering:pixelated;mix-blend-mode:lighten}
+.auth-brand h1{margin:2px 0 0;font-size:24px;letter-spacing:.18em;color:#C084FC}
+.auth-card{background:#0D0C14;border:1px solid rgba(139,92,246,.28);border-radius:18px;padding:14px 16px 18px;box-shadow:0 10px 40px rgba(109,40,217,.15)}
+.auth-tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:#050508;border-radius:12px;padding:4px;margin-bottom:6px}
+.auth-tabs button{height:40px;border-radius:9px;font-weight:600;font-size:14.5px;color:#9a97ad;background:transparent}
+.auth-tabs button.on{background:linear-gradient(135deg,#8B5CF6,#6D28D9);color:#fff}
+.auth .field{background:#050508;border-color:rgba(139,92,246,.18)}
+.auth .field:focus-within{border-color:#8B5CF6;box-shadow:0 0 0 3px rgba(139,92,246,.22)}
+.auth .lbl{color:#C084FC}
+.auth .pwt{color:#C084FC;font-size:12.5px;font-weight:600;padding:6px 2px;background:none}
+.auth .btn.prim{background:linear-gradient(135deg,#8B5CF6,#6D28D9);color:#fff}
+.auth .btn.prim:disabled{opacity:.6}
+.auth .hint{font-size:12.5px;color:#C084FC;background:rgba(139,92,246,.1);border-radius:10px;padding:8px 10px;margin:10px 0 0;text-align:center}
+.auth-foot{font-size:11.5px;color:#7b788f;text-align:center;padding-top:14px}
