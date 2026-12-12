@@ -50,12 +50,18 @@ export const user = () => session?.user || null;
 export const hasSession = () => Boolean(session);
 
 async function raw(path, { method = 'GET', body, token, headers = {} } = {}) {
-  const res = await fetch(CONFIG.supabaseUrl.replace(/\/$/, '') + path, {
-    method, headers: { apikey: CONFIG.supabaseAnonKey, 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...headers },
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
-  let data = null; try { data = await res.json(); } catch (e) { /* kosong */ }
-  return { res, data };
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), CONFIG.requestTimeoutMs);
+  try {
+    const res = await fetch(CONFIG.supabaseUrl.replace(/\/$/, '') + path, {
+      method, headers: { apikey: CONFIG.supabaseAnonKey, 'Content-Type': 'application/json', ...(token ? { Authorization: 'Bearer ' + token } : {}), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body), signal: ctl.signal,
+    });
+    let data = null; try { data = await res.json(); } catch (e) { /* kosong */ }
+    return { res, data };
+  } catch (e) {
+    // Timeout/jaringan: error transien (status 0). Trade mengulang dengan key idempotensi yang SAMA, sehingga tidak pernah ganda.
+    throw new ApiError('network', ctl.signal.aborted ? 'Permintaan melebihi batas waktu. Coba lagi.' : 'Jaringan bermasalah. Cek koneksi lalu coba lagi.', 0);
+  } finally { clearTimeout(to); }
 }
 function parseError(res, data) {
   const msg = String(data?.message || data?.msg || data?.error_description || data?.error || res.statusText || 'Kesalahan');

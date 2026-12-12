@@ -6,5 +6,7 @@ export const CONFIG = {
   supabaseUrl: injected.supabaseUrl ?? 'https://sesvnjyqnncycvfzdxzs.supabase.co',
   // Publishable key (publik by design; data dilindungi RLS). BUKAN service-role.
   supabaseAnonKey: injected.supabaseAnonKey ?? 'sb_publishable_zojSOHcCQscjuBY_EGVPFQ_VTxFtVeN',
+  // Batas waktu satu permintaan jaringan (ms). Tanpa ini permintaan yang menggantung mengunci tombol trading & polling selamanya.
+  requestTimeoutMs: Number(injected.requestTimeoutMs) > 0 ? Number(injected.requestTimeoutMs) : 15000,
 };
 export const configured = () => /^https?:\/\//.test(CONFIG.supabaseUrl) && CONFIG.supabaseAnonKey.length > 20;

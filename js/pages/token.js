@@ -23,7 +23,7 @@ export function page({ id }) {
     <div class="scroll" id="sc">
       <div id="warn"></div>
       <div class="mcrow"><div><div class="lb">MC ⇆</div><div class="px"><span id="mc"></span><small id="chg"></small></div></div>
-        <div><div class="badges"><button id="info2" class="bpill"><span class="o">${ico('pin', 12)}</span><span class="w">${ico('warn', 12)}</span>${ico('globe', 12)}${ico('search', 12)}${ico('menu', 12)}</button><button id="info" class="shield">${ico('check', 12)}${ico('check', 12)}${ico('check', 12)}${ico('check', 12)}</button></div><div class="lb ath">ATH <b id="ath"></b> ⇆</div><i class="athbar"><b id="athb"></b></i></div></div>
+        <div><div class="badges"><button id="info2" class="bpill"><span class="o">${ico('pin', 12)}</span><span class="w">${ico('warn', 12)}</span>${ico('globe', 12)}${ico('search', 12)}${ico('menu', 12)}</button><button id="info" class="shield">${ico('check', 12)}${ico('check', 12)}${ico('check', 12)}${ico('check', 12)}</button></div><div class="lb ath">Puncak 24j <b id="ath"></b> ⇆</div><i class="athbar"><b id="athb"></b></i></div></div>
       <div class="infos"><div><small>Informasi Kolam</small><b id="i-liq"></b></div><div><small>Total biaya</small><b id="i-fee"></b></div><div><small>Total Tax</small><b id="i-tax"></b></div><div><small>10 Teratas</small><b class="up" id="i-top"></b></div></div>
       <div class="cbar" id="tf"></div>
       <div class="chart"><canvas id="cv"></canvas><div id="cst" class="cst" role="status" aria-live="polite"></div></div>
@@ -125,7 +125,11 @@ export function page({ id }) {
 
   // trading panel
   const bal = () => S.usdc.toFixed(2);
+  // panel hanya digambar ulang bila isinya berubah (jangan lepas tombol saat pengguna sedang mengetuk)
+  const panelSig = () => { const p = S.positions[t.id]; return [p ? p.qty : 0, S.settings.preset, mode, collapsed, st.buyAmts.join(), st.sellPcts.join()].join('|'); };
+  let sigDrawn = '';
   const drawPanel = () => {
+    sigDrawn = panelSig();
     const tp = $('#tp', el), pre = curPreset(), sp = curSellPreset(), p = S.positions[t.id];
     tp.classList.toggle('col', collapsed);
     if (collapsed) {
@@ -181,7 +185,7 @@ export function page({ id }) {
   let prevMc = t.mc; const mcEl = $('#mc', el);
   const paint = () => {
     mcEl.textContent = usd(t.mc); if (prevMc !== t.mc) flash(mcEl, t.mc - prevMc); prevMc = t.mc;
-    const c = change(t, 3600 * 24); $('#chg', el).textContent = pct(change(t, 60), 2); $('#chg', el).className = cls(change(t, 60));
+    $('#chg', el).textContent = pct(change(t, 60), 2); $('#chg', el).className = cls(change(t, 60));
     $('#ath', el).textContent = usd(t.ath); $('#athb', el).style.width = Math.min(100, (t.mc / t.ath) * 100) + '%'; $('#age', el).textContent = ageStr(ageSec(t)); $('#hold', el).textContent = mHold(t);
     $('#i-liq', el).textContent = usd(liqUsd(t)); $('#i-fee', el).textContent = '—'; $('#i-tax', el).textContent = `${t.tax}% / ${t.tax}%`; $('#i-top', el).textContent = '—';
     $('#warn', el).innerHTML = liqUsd(t) < 12000 ? `<div class="warnbar">${ico('warn', 16)}Likuiditas Rendah, Perdagangan dengan Hati-hati!</div>` : t.rug && t.dumping ? `<div class="warnbar" style="background:rgba(255,90,130,.15);color:var(--dn)">${ico('warn', 16)}Terdeteksi penarikan likuiditas (rug pull)!</div>` : '';
@@ -194,7 +198,7 @@ export function page({ id }) {
     if (!M.tokens.has(t.id)) return; paint(); feed.tick(t.mc, nowSec()); redraw();
     if (n % 2 === 0) { if (tab === 'act') drawTab(); if (tab === 'mine') drawTab(); }
   });
-  const off2 = on('portfolio', () => { paint(); drawPanel(); });
+  const off2 = on('portfolio', () => { paint(); if (panelSig() !== sigDrawn) drawPanel(); });
   // metrik aktivitas nyata token ini (24h), polling 15 dtk saat halaman terlihat
   const poll = createPoller(() => Promise.allSettled([fetchActivity('24h', [t.n]), tabFetch()]));
   const offA = on('activity', () => { paint(); if (tab === 'holders' || tab === 'traders' || tab === 'act') drawTab(); }), offTr = on('trade-done', () => { poll.refresh(); feed.refresh(); });
@@ -211,7 +215,7 @@ function infoSheet(t) {
     if (tab === 'token') b.innerHTML = `<div style="display:flex;gap:12px;align-items:center;padding:10px 0">${avatar(t, 52)}<div><b style="font-size:18px">${esc(t.sym)}</b><div class="mut">${esc(t.name)}</div></div></div><div class="stat"><span>Progres Penuh</span><b>${Math.min(100, (t.mc / 69000) * 100).toFixed(0)}%</b></div><div class="stat"><span>Created</span><b>${new Date(t.created).toLocaleString('id-ID')}</b></div><div class="sg-title">Holder rewards</div><div class="alert" style="background:var(--s2);color:var(--tx2)">0.3% biaya kreator dari setiap transaksi dibagikan kepada pemegang token.</div><div class="stat"><span>Total distributed</span><b class="warn">—</b></div><div class="sg-title">Token dengan nama yang sama</div><div class="hrow" style="padding:6px 0">${avatar(t, 38)}<div class="grow"><b>${esc(t.sym)}</b><small>Last TX 12/04</small></div><b>${usd(t.mc * 3.1)}</b></div>`;
     else if (tab === 'social') b.innerHTML = `<div class="sg-title">Post</div><div class="cal" style="border:0;padding:0"><div class="hd">${avatar({ hue: 210, emoji: '✦' }, 40, 'round')}<b>Proyek ${esc(t.sym)}</b><small>1d</small></div><div>Pernyataan resmi komunitas: roadmap, burn, dan partnership akan diumumkan minggu ini. (konten simulasi)</div></div><div style="display:flex;gap:10px;margin-top:14px;flex-wrap:wrap"><button class="pill">${ico('globe', 14)} Website</button><button class="pill">${ico('x', 14)} Twitter</button><button class="pill">${ico('tg', 14)} Telegram</button></div><div class="sg-title">Cari di X</div><div style="display:flex;gap:8px"><button class="pill">${ico('search', 14)} Nama</button><button class="pill">${ico('search', 14)} Kontrak</button></div>`;
     else b.innerHTML = `<div class="sg-title" style="margin-top:4px">Indikator inti</div><div class="kvg"><div><small>Pajak Transaksi</small>${t.tax}%</div><div><small>10 Teratas</small>—</div><div><small>Bundler</small>—</div><div><small>Dompet Phishing</small>—</div><div><small>Rug Pull</small>${t.rug ? 'Risiko' : '0%'}</div><div><small>Sniper</small>—</div><div><small>Kepemilikan Dev</small>—</div><div><small>Dev telah dimigrasi</small>—</div></div><div class="mut" style="font-size:12px">“—” = belum tersedia (belum ada sumber data nyata).</div>
-    <div class="sg-title">Transaksi Terbaru</div><div class="kvg">${[['1m', change(t, 60)], ['5m', change(t, 300)], ['1h', change(t, 3600)], ['24h', change(t, 7200)]].map(([k, v]) => `<div><small>${k}</small><span class="${cls(v)}">${pct(v, 2)}</span></div>`).join('')}</div><div class="kvg">${(() => { const m = getMetric('24h', t.n); return m ? `<div><small>Vol 24h</small>${usd(m.volume)}</div><div><small>Beli</small>${m.buys}/${usd(m.buyUsd)}</div><div><small>Jual</small>${m.sells}/${usd(m.sellUsd)}</div><div><small>Beli Bersih</small><span class="${cls(m.buyUsd - m.sellUsd)}">${usd(m.buyUsd - m.sellUsd)}</span></div>` : '<div><small>Vol 24h</small>—</div><div><small>Beli</small>—</div><div><small>Jual</small>—</div><div><small>Beli Bersih</small>—</div>'; })()}</div>
+    <div class="sg-title">Transaksi Terbaru</div><div class="kvg">${[['1m', change(t, 60)], ['5m', change(t, 300)], ['1h', change(t, 3600)], ['24h', change(t, 86400)]].map(([k, v]) => `<div><small>${k}</small><span class="${cls(v)}">${pct(v, 2)}</span></div>`).join('')}</div><div class="kvg">${(() => { const m = getMetric('24h', t.n); return m ? `<div><small>Vol 24h</small>${usd(m.volume)}</div><div><small>Beli</small>${m.buys}/${usd(m.buyUsd)}</div><div><small>Jual</small>${m.sells}/${usd(m.sellUsd)}</div><div><small>Beli Bersih</small><span class="${cls(m.buyUsd - m.sellUsd)}">${usd(m.buyUsd - m.sellUsd)}</span></div>` : '<div><small>Vol 24h</small>—</div><div><small>Beli</small>—</div><div><small>Jual</small>—</div><div><small>Beli Bersih</small>—</div>'; })()}</div>
     <div class="sg-title">Audit Keamanan</div>${t.rug ? '<div class="alert">Token baru mungkin tidak terdeteksi perdagangan berbahaya. Perdagangan dengan hati-hati.</div>' : ''}<div class="mut" style="font-size:12px">Belum tersedia: mint, daftar hitam, kolam terbakar, dan konsentrasi pemegang belum memiliki sumber data nyata.</div>`;
   };
   draw();

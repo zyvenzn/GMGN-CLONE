@@ -69,31 +69,33 @@ export const nowSec = () => Date.now() / 1000 + M.offset;
 // 1 USDC = 1 USD (stablecoin, dipatok 1:1 oleh desain simulasi; tidak ada kurs lain).
 
 function makeToken(n, tSec) {
-  const meta = tokenMeta(n), age = Math.max(0, tSec - birth(n));
-  const t = { ...meta, mc: mcOf(n, tSec), dumping: 0, ticks: [], flash: 0, ath: 0, lastMc: 0 };
-  const from = Math.max(Math.floor(birth(n)), Math.floor(tSec) - Math.min(Math.floor(age), 3600));
-  for (let s = from; s <= Math.floor(tSec); s++) {
-    t.ticks.push({ t: s, p: mcOf(n, s) });
-  }
-  t.ath = Math.max(...t.ticks.map((c) => c.p)); t.lastMc = t.mc;
+  const t = { ...tokenMeta(n), mc: mcOf(n, tSec), dumping: 0, flash: 0, ath: 0, lastMc: 0, athAt: -1e9 };
+  t.lastMc = t.mc; t.ath = high24(t, tSec);
   M.tokens.set(t.id, t); return t;
 }
 const mcOf = (n, s) => mktMc(n, s) ?? 600;
+// Puncak 24 jam (BUKAN ATH sejak lahir): maksimum fungsi harga engine pada grid 300 dtk (kelipatan epoch) dalam 24 jam terakhir (dipotong saat lahir) + harga kini.
+// Sampel, bukan setiap tick; dihitung ulang paling sering tiap 10 dtk.
+function high24(t, tSec) {
+  if (tSec - t.athAt < 10 && t.ath) return Math.max(t.ath, t.mc);
+  const from = Math.max(birth(t.n), tSec - 86400); let hi = t.mc;
+  for (let x = Math.ceil(from / 300) * 300; x <= tSec; x += 300) hi = Math.max(hi, mcOf(t.n, x)); // grid selaras kelipatan 300 dtk epoch
+  hi = Math.max(hi, mcOf(t.n, from)); t.athAt = tSec; return hi;
+}
 function stepToken(t, tSec) {
   const prev = t.mc, n = t.n;
   t.mc = mcOf(n, tSec); t.flash = Math.sign(t.mc - prev); t.lastMc = t.mc;
   t.dumping = isDumping(n, tSec) ? 1 : 0;
-  const last = t.ticks[t.ticks.length - 1], sec = Math.floor(tSec);
-  if (!last || last.t !== sec) t.ticks.push({ t: sec, p: t.mc });
-  if (t.ticks.length > 7300) t.ticks.splice(0, 200);
-  if (t.mc > t.ath) t.ath = t.mc;
+  t.ath = high24(t, tSec);
 }
 export const priceUsd = (t) => t.mc / MKT.supply;
 export const liqUsd = (t) => liqOfMc(t.mc);
 // Umur token = jam server (offset hasil sinkron rift_server_time) dikurangi waktu lahir deterministik birth(n); bukan jam browser.
 export const ageSec = (t) => nowSec() - t.created / 1000;
 export const progress = (t) => Math.min(100, (t.mc / GRAD_CAP) * 100);
-export const change = (t, sec) => { const a = t.ticks; if (!a.length) return 0; const i = Math.max(0, a.length - 1 - sec); return (t.mc / a[i].p - 1) * 100; };
+// Perubahan harga dalam `sec` detik: harga kini vs fungsi harga engine pada (sekarang − sec), dipotong saat token lahir (token lebih muda dari jendela
+// dibandingkan dengan harga saat lahir). Tepat untuk jendela apa pun (tanpa buffer tick); identik dengan token_mc server (tes paritas).
+export const change = (t, sec) => { const p0 = mcOf(t.n, Math.max(birth(t.n), nowSec() - sec)); return p0 > 0 ? (t.mc / p0 - 1) * 100 : 0; };
 export const tokensByStage = (s) => [...M.tokens.values()].filter((t) => stageOf(t) === s).sort((a, b) => b.created - a.created);
 export function tokenById(id) { const n = tokenNo(id); if (n === null) return null; return M.tokens.get(id) || (M.ready && birth(n) <= nowSec() ? makeToken(n, nowSec()) : null); }
 
