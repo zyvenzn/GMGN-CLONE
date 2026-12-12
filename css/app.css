@@ -414,3 +414,6 @@ html,body{font-size:15px}
 .tm .r3{gap:7px;font-size:12.5px}.tm .r3 svg{width:12px;height:12px}.tm .r3 .fx{margin-left:auto}
 .tcard .r4{gap:8px;padding-right:104px}.tg2{font-size:12.5px}.taxv{font-size:12.5px}
 @media(max-width:420px){.tm .r3 span:nth-child(4){display:none}}
+/* Fase 3: overlay status chart (tidak mengubah tinggi .chart) */
+.chart .cst{position:absolute;left:0;right:54px;top:0;bottom:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:0 24px;font-size:13px;color:var(--tx2);pointer-events:none}
+.chart .cst.badge{top:auto;bottom:6px;height:auto;right:auto;left:8px;padding:2px 8px;border-radius:6px;background:var(--s2);font-size:11px}

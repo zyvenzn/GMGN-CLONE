@@ -69,7 +69,7 @@ export class Chart {
     g.font = '10px system-ui'; g.fillStyle = TX; g.textAlign = hiC > vis.length / 2 ? 'right' : 'left'; g.fillText('┈ ' + usd(vis[hiC].h), X(hiC) + (hiC > vis.length / 2 ? -3 : 3), Y(vis[hiC].h) - 6);
     g.textAlign = loC > vis.length / 2 ? 'right' : 'left'; g.fillText(usd(vis[loC].l), X(loC) + (loC > vis.length / 2 ? -3 : 3), Y(vis[loC].l) + 9);
     // user trade marks
-    this.marks.forEach((m) => { const i = all.findIndex((c) => c.t > m.t) - 1 - start; if (i < 0 || i >= vis.length) return; const x = X(i), y = Y(vis[i].c); g.fillStyle = m.side === 'buy' ? UP : DN; g.beginPath(); g.arc(x, y + (m.side === 'buy' ? 12 : -12), 7, 0, 7); g.fill(); g.fillStyle = '#000'; g.font = '700 9px system-ui'; g.textAlign = 'center'; g.fillText(m.side === 'buy' ? 'B' : 'S', x, y + (m.side === 'buy' ? 12.5 : -11.5)); });
+    this.marks.forEach((m) => { const k = all.findIndex((c) => c.t > m.t), i = (k < 0 ? all.length : k) - 1 - start; if (m.t < all[0].t) return; if (i < 0 || i >= vis.length) return; const x = X(i), y = Y(vis[i].c); g.fillStyle = m.side === 'buy' ? UP : DN; g.beginPath(); g.arc(x, y + (m.side === 'buy' ? 12 : -12), 7, 0, 7); g.fill(); g.fillStyle = '#000'; g.font = '700 9px system-ui'; g.textAlign = 'center'; g.fillText(m.side === 'buy' ? 'B' : 'S', x, y + (m.side === 'buy' ? 12.5 : -11.5)); });
     // last price line + tag
     const last = all[all.length - 1], ly = Y(last.c), lcol = last.c >= last.o ? UP : DN;
     g.setLineDash([3, 3]); g.strokeStyle = lcol; g.globalAlpha = 0.8; g.beginPath(); g.moveTo(0, ly); g.lineTo(W - 54, ly); g.stroke(); g.setLineDash([]); g.globalAlpha = 1;
@@ -94,7 +94,7 @@ export class Chart {
     const { UP, DN, TX, LN } = col; const closes = all.map((c) => c.c);
     g.strokeStyle = LN; g.lineWidth = 1; g.beginPath(); g.moveTo(0, y0); g.lineTo(W - 54, y0); g.stroke();
     const X = (i) => i * cw + cw / 2; let series = [], bars = null, label = '', fixed = null;
-    if (sub === 'VOL') { bars = all.map((c) => ({ v: c.v, up: c.c >= c.o })); label = 'VOL:' + usd(all[all.length - 1].v); }
+    if (sub === 'VOL') { bars = all.map((c) => ({ v: c.v, up: c.c >= c.o })); label = 'VOL pasar (USDC): ' + usd(all[all.length - 1].v); }
     else if (sub === 'MACD') { const e12 = ema(closes, 12), e26 = ema(closes, 26), dif = e12.map((v, i) => v - e26[i]), dea = ema(dif, 9); bars = dif.map((v, i) => ({ v: v - dea[i], up: v - dea[i] >= 0, sig: true })); series = [{ d: dif, c: '#f5c542' }, { d: dea, c: '#4aa8ff' }]; label = `MACD(12,26,9)`; }
     else if (sub === 'RSI') { series = [6, 12, 24].map((p, i) => ({ d: rsi(closes, p), c: ['#f5c542', '#4aa8ff', '#c77dff'][i] })); fixed = [0, 100]; label = 'RSI(6,12,24)'; }
     else if (sub === 'KDJ') { let k = 50, d = 50; const K = [], D = [], J = []; all.forEach((c, i) => { const s = all.slice(Math.max(0, i - 8), i + 1), hh = Math.max(...s.map((x) => x.h)), ll = Math.min(...s.map((x) => x.l)), rsv = hh === ll ? 50 : ((c.c - ll) / (hh - ll)) * 100; k = (2 / 3) * k + rsv / 3; d = (2 / 3) * d + k / 3; K.push(k); D.push(d); J.push(3 * k - 2 * d); }); series = [{ d: K, c: '#f5c542' }, { d: D, c: '#4aa8ff' }, { d: J, c: '#c77dff' }]; label = 'KDJ(9,3,3)'; }

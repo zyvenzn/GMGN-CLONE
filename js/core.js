@@ -1,5 +1,5 @@
 // core.js — state, market simulator, and trading engine (all simulated, no real funds)
-import { MKT, configureMarket, birth, latestTokenNo, mc as mktMc, isDumping, liqOfMc, tokenMeta, tickVolume, tokenId, tokenNo } from './market.js';
+import { MKT, configureMarket, birth, latestTokenNo, mc as mktMc, isDumping, liqOfMc, tokenMeta, tokenId, tokenNo } from './market.js';
 import { rpc, select, trade as apiTrade } from './api.js';
 import { PLATFORMS } from './prefs-spec.js';
 const LS = 'gmgn-clone-sim-v1';
@@ -37,7 +37,7 @@ const defaults = () => ({
     },
     sellPresets: { P1: { slipAuto: false, slip: 25 }, P2: { slipAuto: true, slip: 30 }, P3: { slipAuto: true, slip: 30 } },
     colors: 'green', theme: 'dark', lang: 'id', secondConfirm: false, floatBall: true, chart: 'native',
-    chain: 'SOL', wallet: 'main', trenchTab: 'new', interval: '1s', indicators: ['EMA'], sub: 'VOL',
+    chain: 'SOL', wallet: 'main', trenchTab: 'new', interval: '1m', indicators: ['EMA'], sub: 'VOL',
   },
   wallets: [{ id: 'main', name: 'Dompet saya', tag: 'Utama', addr: rb58(44), pub: false }, { id: 'z', name: 'Z', tag: 'Publik', addr: rb58(44), pub: true }],
   profile: { username: 'trader', display: 'Trader', bio: '' },
@@ -73,8 +73,7 @@ function makeToken(n, tSec) {
   const t = { ...meta, mc: mcOf(n, tSec), dumping: 0, ticks: [], flash: 0, ath: 0, lastMc: 0 };
   const from = Math.max(Math.floor(birth(n)), Math.floor(tSec) - Math.min(Math.floor(age), 3600));
   for (let s = from; s <= Math.floor(tSec); s++) {
-    const m = mcOf(n, s), tv = tickVolume(n, s, m);
-    t.ticks.push({ t: s, p: m, v: tv.v, b: tv.b });
+    t.ticks.push({ t: s, p: mcOf(n, s) });
   }
   t.ath = Math.max(...t.ticks.map((c) => c.p)); t.lastMc = t.mc;
   M.tokens.set(t.id, t); return t;
@@ -84,9 +83,8 @@ function stepToken(t, tSec) {
   const prev = t.mc, n = t.n;
   t.mc = mcOf(n, tSec); t.flash = Math.sign(t.mc - prev); t.lastMc = t.mc;
   t.dumping = isDumping(n, tSec) ? 1 : 0;
-  const tv = tickVolume(n, Math.floor(tSec), t.mc);
   const last = t.ticks[t.ticks.length - 1], sec = Math.floor(tSec);
-  if (!last || last.t !== sec) t.ticks.push({ t: sec, p: t.mc, v: tv.v, b: tv.b });
+  if (!last || last.t !== sec) t.ticks.push({ t: sec, p: t.mc });
   if (t.ticks.length > 7300) t.ticks.splice(0, 200);
   if (t.mc > t.ath) t.ath = t.mc;
 }
@@ -98,16 +96,6 @@ export const progress = (t) => Math.min(100, (t.mc / GRAD_CAP) * 100);
 export const change = (t, sec) => { const a = t.ticks; if (!a.length) return 0; const i = Math.max(0, a.length - 1 - sec); return (t.mc / a[i].p - 1) * 100; };
 export const tokensByStage = (s) => [...M.tokens.values()].filter((t) => stageOf(t) === s).sort((a, b) => b.created - a.created);
 export function tokenById(id) { const n = tokenNo(id); if (n === null) return null; return M.tokens.get(id) || (M.ready && birth(n) <= nowSec() ? makeToken(n, nowSec()) : null); }
-
-export function candles(t, interval) {
-  const out = []; let cur = null;
-  for (const k of t.ticks) {
-    const b = Math.floor(k.t / interval) * interval;
-    if (!cur || cur.t !== b) { cur = { t: b, o: cur ? cur.c : k.p, h: k.p, l: k.p, c: k.p, v: 0, b: 0 }; out.push(cur); }
-    if (k.p > cur.h) cur.h = k.p; if (k.p < cur.l) cur.l = k.p; cur.c = k.p; cur.v += k.v; cur.b += k.b;
-  }
-  return out;
-}
 
 // ---------- portofolio: CERMIN read-only dari server (tidak pernah ditulis klien, tidak disimpan lokal) ----------
 export const posValueUsdc = (p) => { const t = M.tokens.get(p.id); return p.qty * (t ? priceUsd(t) : (p.lastMc || 0) / MKT.supply); };

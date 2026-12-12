@@ -41,3 +41,13 @@ test('halaman token & feed tidak memakai data aktivitas/pemegang/trader sintetis
   const feed = src.find(([f]) => f === 'pages/feed.js')[1];
   assert.ok(!/t\.(pct10|devPct|sniper|bundler|kol)\b/.test(feed.replace(/const valOf[^\n]*\n/, '')), 'feed.js menampilkan atribut sintetis');
 });
+
+test('Fase 3: chart memakai candle server; tidak ada volume/candle sintetis di frontend', () => {
+  const get = (f) => src.find(([x]) => x === f)[1];
+  assert.ok(!/tickVolume/.test(get('market.js') + get('core.js')), 'volume sintetis per tick masih ada');
+  assert.ok(!/export function candles\b/.test(get('core.js')), 'agregasi candle sisi klien masih ada');
+  assert.ok(!/\bcandles\(t,/.test(get('pages/token.js')), 'token.js membangun candle dari tick klien');
+  assert.ok(get('candles.js').includes('rift_token_candles'));
+  assert.ok(!/Math\.random/.test(get('candles.js') + get('chart.js')), 'Math.random di chart/candles');
+  assert.ok(!/\{ v: tv\.v|b: tv\.b/.test(get('core.js')), 'ticks membawa volume sintetis');
+});

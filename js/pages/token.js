@@ -1,15 +1,15 @@
 // token.js — token detail: chart, indicators, trading panel, info sheets
-import { S, M, save, on, tokenById, FEE_PCT, candles, buy, sell, addOrder, cancelOrder, liqUsd, ageSec, change, priceUsd, short, posValueUsdc, pnlUsdc, curPreset, curSellPreset, feesOf, rb58, rnd } from '../core.js';
+import { S, M, save, on, tokenById, FEE_PCT, nowSec, buy, sell, addOrder, cancelOrder, liqUsd, ageSec, change, priceUsd, short, posValueUsdc, pnlUsdc, curPreset, curSellPreset, feesOf, rb58, rnd } from '../core.js';
 import { Chart, OVERLAYS, SUBS } from '../chart.js';
 import { isWatched, loadWatch } from '../watchlist.js';
 import { collectionSheet } from './watch-ui.js';
 import { $, $$, h, ico, usd, num, pct, price, amt, ageStr, cls, avatar, sheet, pickSheet, tabs, toast, empty, flash, esc, copy } from '../ui.js';
 import { back } from '../main.js';
 import { MKT } from '../market.js';
+import { createCandleFeed, TIMEFRAMES } from '../candles.js';
 import { openDeposit } from './feed.js';
 import { A, getMetric, getTokData, fetchActivity, fetchHolders, fetchTraders, fetchTrades, createPoller } from '../activity.js';
 
-const INTERVALS = { '1s': 1, '3s': 3, '5s': 5, '15s': 15, '30s': 30, '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800, '1H': 3600, '4H': 14400, '12H': 43200, '1D': 86400 };
 
 const mHold = (t) => { const m = getMetric('24h', t.n); return m ? m.holders : '—'; };
 export function page({ id }) {
@@ -26,7 +26,7 @@ export function page({ id }) {
         <div><div class="badges"><button id="info2" class="bpill"><span class="o">${ico('pin', 12)}</span><span class="w">${ico('warn', 12)}</span>${ico('globe', 12)}${ico('search', 12)}${ico('menu', 12)}</button><button id="info" class="shield">${ico('check', 12)}${ico('check', 12)}${ico('check', 12)}${ico('check', 12)}</button></div><div class="lb ath">ATH <b id="ath"></b> ⇆</div><i class="athbar"><b id="athb"></b></i></div></div>
       <div class="infos"><div><small>Informasi Kolam</small><b id="i-liq"></b></div><div><small>Total biaya</small><b id="i-fee"></b></div><div><small>Total Tax</small><b id="i-tax"></b></div><div><small>10 Teratas</small><b class="up" id="i-top"></b></div></div>
       <div class="cbar" id="tf"></div>
-      <div class="chart"><canvas id="cv"></canvas></div>
+      <div class="chart"><canvas id="cv"></canvas><div id="cst" class="cst" role="status" aria-live="polite"></div></div>
       <div class="ind" id="ind"></div>
       <div id="pos"></div>
       <div class="mini-tabs" id="mt"></div>
@@ -35,7 +35,7 @@ export function page({ id }) {
     </div>
     <div class="tpanel" id="tp"></div></div>`);
   $('#bk', el).onclick = () => back('#/parit');
-  const st = S.settings; let collapsed = false, manual = false; let interval = st.interval || '1s', sub = st.sub || 'VOL', ov = [...(st.indicators || ['EMA'])], tab = 'holders', mode = 'instan';
+  const st = S.settings; let collapsed = false, manual = false; let interval = TIMEFRAMES.includes(st.interval) ? st.interval : '1m', sub = st.sub || 'VOL', ov = [...(st.indicators || ['EMA'])], tab = 'holders', mode = 'instan';
   const ch = new Chart($('#cv', el));
   let marks = () => S.trades.filter((x) => x.tid === t.id).map((x) => ({ t: Math.floor(x.at / 1000), side: x.side }));
 
@@ -50,27 +50,29 @@ export function page({ id }) {
 
   // timeframe + indicators
   const drawTf = () => {
-    $('#tf', el).innerHTML = ['1s', '30s', '1m', '1H'].map((k) => `<button data-i="${k}" class="${interval === k ? 'on' : ''}">${k}</button>`).join('') + `<button data-more class="${!['1s', '30s', '1m', '1H'].includes(interval) ? 'on' : ''}">${!['1s', '30s', '1m', '1H'].includes(interval) ? interval : 'Lebih'} ▾</button><span class="sp"></span><button id="trd" aria-label="Transaksi saya">${ico('pin', 16)}</button><button id="cfg" aria-label="Pengaturan chart">${ico('gear', 16)}</button>`;
+    $('#tf', el).innerHTML = TIMEFRAMES.map((k) => `<button data-i="${k}" class="${interval === k ? 'on' : ''}">${k}</button>`).join('') + `<span class="sp"></span><button id="trd" aria-label="Transaksi saya">${ico('pin', 16)}</button><button id="cfg" aria-label="Pengaturan chart">${ico('gear', 16)}</button>`;
   };
   const drawInd = () => {
     $('#ind', el).innerHTML = OVERLAYS.map((k) => `<button data-o="${k}" class="${ov.includes(k) ? 'on' : ''}">${k}</button>`).join('') + '<span class="div"></span>' + SUBS.map((k) => `<button data-s="${k}" class="${sub === k ? 'on' : ''}">${k}</button>`).join('');
   };
-  const redraw = () => ch.set(candles(t, INTERVALS[interval]), { overlays: ov, sub }, marks(), t.ath);
+  // chart: candle NYATA dari server (rift_token_candles); status loading/empty/error/unavailable ditampilkan sebagai overlay (tidak mengubah tinggi chart)
+  const cst = $('#cst', el);
+  const paintState = () => {
+    const f = feed; const msg = f.state === 'loading' ? 'Memuat riwayat harga…' : f.state === 'empty' ? (f.born ? 'Belum ada riwayat harga untuk timeframe ini.' : 'Token belum lahir — belum ada riwayat harga.')
+      : f.state === 'error' ? 'Gagal memuat chart. Mencoba lagi otomatis…' : f.state === 'unavailable' ? 'Belum tersedia — layanan chart belum aktif di server.' : f.error ? 'Data chart mungkin usang — mencoba lagi…' : '';
+    cst.textContent = msg; cst.dataset.state = f.state + (f.error ? '-stale' : ''); cst.style.display = msg ? '' : 'none';
+    cst.classList.toggle('badge', f.state === 'ok' && !!msg);
+  };
+  const redraw = () => { ch.set(feed.candles, { overlays: ov, sub }, marks(), t.ath); paintState(); const cv = ch.c.dataset, l = feed.candles[feed.candles.length - 1]; cv.tf = feed.tf; cv.n = String(feed.candles.length); cv.last = l ? String(l.c) : ''; cv.vol = l ? String(l.v) : ''; };
+  const feed = createCandleFeed(t.n, { tf: interval, onChange: () => redraw() });
   drawTf(); drawInd();
   el.addEventListener('click', (e) => {
-    const i = e.target.closest('[data-i]'); if (i) { interval = i.dataset.i; st.interval = interval; save(); ch.view.off = 0; drawTf(); redraw(); return; }
-    if (e.target.closest('[data-more]')) return pickInterval();
+    const i = e.target.closest('[data-i]'); if (i) { interval = i.dataset.i; st.interval = interval; save(); ch.view.off = 0; drawTf(); feed.setTf(interval); return; }
     if (e.target.closest('#trd')) return toast('Penanda B/S di chart menunjukkan transaksi Anda');
     if (e.target.closest('#cfg')) return (location.hash = '#/settings/chart');
     const o = e.target.closest('[data-o]'); if (o) { const k = o.dataset.o; ov.includes(k) ? ov.splice(ov.indexOf(k), 1) : ov.push(k); st.indicators = ov; save(); drawInd(); redraw(); return; }
     const s = e.target.closest('[data-s]'); if (s) { sub = sub === s.dataset.s ? 'none' : s.dataset.s; st.sub = sub; save(); drawInd(); redraw(); }
   });
-  function pickInterval() {
-    const s = sheet({ title: 'Lebih', body: `<div class="grid4" style="padding-bottom:12px">${Object.keys(INTERVALS).map((k) => `<button class="opt ${k === interval ? 'on' : ''}" data-k="${k}" style="border-radius:999px">${k}</button>`).join('')}</div>`, foot: '<button class="btn ghost wide">Ubah default</button>' });
-    s.qa('[data-k]').forEach((b) => (b.onclick = () => { interval = b.dataset.k; st.interval = interval; save(); ch.view.off = 0; drawTf(); redraw(); s.close(); }));
-    s.q('.sheet-f button').onclick = () => { st.interval = interval; save(); toast('Interval default disimpan'); s.close(); };
-  }
-
   // lower tabs
   const mt = tabs([{ k: 'holders', l: 'Pemegang' }, { k: 'act', l: 'Aktivitas' }, { k: 'traders', l: 'Trader' }, { k: 'orders', l: 'Pesanan' }, { k: 'mine', l: 'Kepemilikan' }, { k: 'dev', l: 'Dev Token' }, { k: 'liq', l: 'Liq' }, { k: 'pool', l: 'Informasi Kolam' }], tab, { cls: 'sm', onChange: (k) => { tab = k; drawTab(); poll.refresh(); } });
   $('#mt', el).append(mt); mt.style.padding = '0';
@@ -189,15 +191,15 @@ export function page({ id }) {
   };
   paint(); redraw();
   const off = on('tick', (n) => {
-    if (!M.tokens.has(t.id)) return; paint(); redraw();
+    if (!M.tokens.has(t.id)) return; paint(); feed.tick(t.mc, nowSec()); redraw();
     if (n % 2 === 0) { if (tab === 'act') drawTab(); if (tab === 'mine') drawTab(); }
   });
   const off2 = on('portfolio', () => { paint(); drawPanel(); });
   // metrik aktivitas nyata token ini (24h), polling 15 dtk saat halaman terlihat
   const poll = createPoller(() => Promise.allSettled([fetchActivity('24h', [t.n]), tabFetch()]));
-  const offA = on('activity', () => { paint(); if (tab === 'holders' || tab === 'traders' || tab === 'act') drawTab(); }), offTr = on('trade-done', () => poll.refresh());
-  poll.start();
-  return { el, destroy() { poll.stop(); off(); off2(); offA(); offTr(); } };
+  const offA = on('activity', () => { paint(); if (tab === 'holders' || tab === 'traders' || tab === 'act') drawTab(); }), offTr = on('trade-done', () => { poll.refresh(); feed.refresh(); });
+  poll.start(); feed.start();
+  return { el, destroy() { poll.stop(); feed.stop(); off(); off2(); offA(); offTr(); } };
 }
 
 function infoSheet(t) {

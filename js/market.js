@@ -87,9 +87,3 @@ export function tokenMeta(n) {
   };
 }
 
-// Volume sintetis per detik untuk candle (kosmetik).
-export function tickVolume(n, sec, mcv) {
-  const k = 1000 + (sec % 50000);
-  const v = mcv * 0.004 * (0.2 + 1.6 * u(n, k));
-  return { v, b: v * (0.3 + 0.4 * u(n, k + 7)) };
-}
