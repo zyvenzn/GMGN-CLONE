@@ -58,7 +58,7 @@ test('authenticated tidak punya akses ke schema rift_private (fungsi internal / 
 
 test('tidak ada endpoint untuk mengubah saldo/harga: RPC publik hanya yang diharapkan', { skip: SKIP }, async () => {
   const r = await pool.query(`select p.proname from pg_proc p where p.pronamespace='public'::regnamespace and p.proname like 'rift\\_%' order by 1`);
-  assert.deepEqual(r.rows.map((x) => x.proname), ['rift_buy', 'rift_ensure_account', 'rift_get_preferences', 'rift_get_state', 'rift_market_activity', 'rift_market_hot_searches', 'rift_market_trending', 'rift_record_search', 'rift_sell', 'rift_server_time', 'rift_set_preferences', 'rift_token_holders', 'rift_token_traders', 'rift_token_trades', 'rift_watch_create_group', 'rift_watch_delete_group', 'rift_watch_get', 'rift_watch_import', 'rift_watch_rename_group', 'rift_watch_set_item']);
+  assert.deepEqual(r.rows.map((x) => x.proname), ['rift_buy', 'rift_ensure_account', 'rift_get_preferences', 'rift_get_state', 'rift_market_activity', 'rift_market_hot_searches', 'rift_market_trending', 'rift_record_search', 'rift_sell', 'rift_server_time', 'rift_set_preferences', 'rift_token_candles', 'rift_token_holders', 'rift_token_traders', 'rift_token_trades', 'rift_watch_create_group', 'rift_watch_delete_group', 'rift_watch_get', 'rift_watch_import', 'rift_watch_rename_group', 'rift_watch_set_item']);
 });
 
 test('semua fungsi SECURITY DEFINER memakai search_path kosong dan tidak bisa dieksekusi PUBLIC/anon', { skip: SKIP }, async () => {
