@@ -72,7 +72,7 @@ export function discover() {
     const d = $('[data-dep]', heroBox); if (d) d.onclick = () => openDeposit(() => { renderHero(); });
   };
   renderHero();
-  const tb = tabs([{ k: 'fav', l: 'Favorit' }, { k: 'hot', l: 'Pencarian Terpanas' }, { k: 'trend', l: 'Tren' }], tab, { onChange: (k) => { tab = k; draw(); } });
+  const tb = tabs([{ k: 'fav', l: 'Favorites' }, { k: 'hot', l: 'Hot Search' }, { k: 'trend', l: 'Trending' }], tab, { onChange: (k) => { tab = k; draw(); } });
   tb.style.paddingTop = '12px';
   sc.append(heroBox, tb, body);
   const row = (t, k) => {
@@ -171,7 +171,7 @@ export function trenches() {
   <div class="scroll pad-nav" id="lst"></div><button class="floatball" id="fb" aria-label="Posisi">${ico('wallet', 22)}<b id="fbn">0</b></button></div>`);
   let tab = S.settings.trenchTab || 'new', paused = false; const lst = $('#lst', el);
   $('#cookbtn', el).onclick = () => { location.hash = '#/cook'; };
-  const tt = tabs([{ k: 'new', l: 'Kreasi Baru' }, { k: 'soon', l: 'Sedang Selesai' }, { k: 'done', l: 'Selesai' }], tab, { onChange: (k) => { tab = k; S.settings.trenchTab = k; save(); lst.innerHTML = ''; lst.dataset.ready = ''; draw(); } });
+  const tt = tabs([{ k: 'new', l: 'New' }, { k: 'soon', l: 'Almost bonded' }, { k: 'done', l: 'Migrated' }], tab, { onChange: (k) => { tab = k; S.settings.trenchTab = k; save(); lst.innerHTML = ''; lst.dataset.ready = ''; draw(); } });
   $('#tt', el).append(tt); tt.style.padding = '0'; tt.style.gap = '16px';
   const draw = () => { if (paused) return; const list = tokensByStage(tab).filter(passes).slice(0, 40); syncList(lst, list, tcardHtml, patchCard); if (!list.length) { if (!$('.empty', lst)) lst.innerHTML = empty('Tidak ada token yang cocok dengan penyaring'); } else $('.empty', lst)?.remove(); $('#fbn', el).textContent = holdings().length; $('#fb', el).style.display = S.settings.floatBall ? '' : 'none'; };
   draw();
@@ -212,7 +212,7 @@ export function presetSheet(done) {
 export function track() {
   const el = h(`<div class="page"><div class="top" style="padding-bottom:0"><div style="flex:1;min-width:0" id="tt"></div><button class="iconbtn">${ico('search', 20)}</button></div><div class="scroll pad-nav" id="sc"></div></div>`);
   let tab = 'call'; const sc = $('#sc', el);
-  const tt = tabs([{ k: 'call', l: 'Callouts' }, { k: 'friends', l: 'Friends Feed' }, { k: 'wallet', l: 'Pelacak Dompet' }, { k: 'x', l: 'Pantau X' }, { k: 'sig', l: 'Sinyal' }], tab, { onChange: (k) => { tab = k; draw(); } });
+  const tt = tabs([{ k: 'call', l: 'Callouts' }, { k: 'friends', l: 'Friends Feed' }, { k: 'wallet', l: 'Wallet Tracker' }, { k: 'x', l: 'X Tracker' }, { k: 'sig', l: 'Signal' }], tab, { onChange: (k) => { tab = k; draw(); } });
   tt.style.padding = '0'; $('#tt', el).append(tt);
   const callouts = [...Array(8)].map(() => ({ who: pick(HANDLES), q: pick(QUOTES), tid: null, at: Date.now() - rint(10, 900) * 1000, entry: 0 }));
   const attach = () => { const arr = [...M.tokens.values()]; callouts.forEach((c) => { if (!c.tid || !M.tokens.has(c.tid)) { const t = pick(arr); c.tid = t.id; c.entry = t.mc * rnd(0.4, 1.1); } }); };
@@ -249,16 +249,18 @@ let TRADERS = null;
 export function trader() {
   TRADERS ||= fakeTraders(24);
   const el = h(`<div class="page"><div class="top" style="padding-bottom:0"><div style="flex:1" id="tt"></div><button class="iconbtn">${ico('search', 20)}</button></div><div class="scroll pad-nav" id="sc"></div></div>`);
-  let tab = 'rank', per = '7d'; const sc = $('#sc', el);
-  const tt = tabs([{ k: 'rank', l: 'Peringkat' }, { k: 'copy', l: 'CopyTrade' }, { k: 'follow', l: 'Ikuti' }, { k: 'note', l: 'Catatan' }], tab, { onChange: (k) => { tab = k; draw(); } }); tt.style.padding = '0'; $('#tt', el).append(tt);
+  let tab = 'rank', per = 'All', grp = 'Traders'; const sc = $('#sc', el);
+  const tt = tabs([{ k: 'friends', l: 'Friends 0' }, { k: 'rank', l: 'Leaderboard' }, { k: 'callers', l: 'Top Callers' }, { k: 'copy', l: 'CopyTrade' }], 'rank', { onChange: (k) => { tab = k; draw(); } }); tt.style.padding = '0'; $('#tt', el).append(tt);
   const draw = () => {
     sc.innerHTML = '';
     if (tab === 'rank') {
-      sc.append(h(`<div class="chips" style="padding-top:12px">${['1d', '7d', '30d'].map((p) => `<button class="chip ${p === per ? 'on' : ''}" data-p="${p}">${p}</button>`).join('')}</div>`), h('<div class="rowh" style="padding-top:12px"><span>Trader</span><span>PnL / ROI</span><span>Win rate</span></div>'),
-        h(`<div class="list">${TRADERS.map((t, i) => { const f = per === '1d' ? 0.3 : per === '30d' ? 3 : 1; return `<div class="hrow" data-t="${i}">${avatar({ hue: t.hue, emoji: t.name[0].toUpperCase() }, 42, 'round')}<div class="grow"><b>${t.name}</b><small>${short(t.addr)} · ${num(t.followers, 0)} pengikut</small></div><div class="rt"><b class="up">+${(t.pnl7 * f).toFixed(1)} SOL</b><small>${t.roi.toFixed(0)}%</small></div><div class="rt" style="width:54px"><b>${t.win.toFixed(0)}%</b></div></div>`; }).join('')}</div>`));
+      sc.append(h(`<div class="lbhead"><div class="seg2 sm">${['Traders', 'Clans'].map((g) => `<button data-g="${g}" class="${g === grp ? 'on' : ''}">${g}</button>`).join('')}</div><span class="sp"></span><div class="seg2 sm pr">${['24h', '7d', '30d', 'All'].map((p) => `<button data-p="${p}" class="${p === per ? 'on' : ''}">${p}</button>`).join('')}</div></div>`),
+        h(`<div class="lb">${TRADERS.map((t, i) => { const f = per === '24h' ? 0.3 : per === '30d' ? 3 : per === 'All' ? 9 : 1; const v = t.pnl7 * f * M.solUsd * (grp === 'Clans' ? 6 : 1); const nm = grp === 'Clans' ? t.name.toUpperCase() + ' Cabal' : t.name; return `<div class="lbr" data-t="${i}"><span class="rk r${i < 3 ? i + 1 : 0}">${i < 3 ? '' : i + 1}</span>${avatar({ hue: t.hue, emoji: t.name[0].toUpperCase() }, 48, 'sq')}<div class="grow"><b>${nm}</b><small>${ico('user', 11)} ${6 + (i * 7) % 19} members</small></div><div class="rt"><b class="up">+$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</b><span class="mini">${'<i></i>'.repeat(3)}<em>+${4 + (i * 3) % 12}</em></span></div></div>`; }).join('')}</div>`));
       $$('[data-p]', sc).forEach((b) => (b.onclick = () => { per = b.dataset.p; draw(); }));
+      $$('[data-g]', sc).forEach((b) => (b.onclick = () => { grp = b.dataset.g; draw(); }));
       $$('[data-t]', sc).forEach((b) => (b.onclick = () => copySheet(TRADERS[+b.dataset.t])));
-    } else if (tab === 'copy') {
+    } else if (tab === 'friends' || tab === 'callers') sc.append(h(empty('No Data')));
+    else if (tab === 'copy') {
       const f = S.copies || (S.copies = []);
       sc.append(h(`<div style="padding:12px 14px"><button class="btn white wide" id="nw">${ico('plus', 16)} Buat CopyTrade</button></div>`), h(f.length ? `<div class="list">${f.map((c, i) => `<div class="hrow">${avatar({ hue: c.hue, emoji: c.name[0].toUpperCase() }, 42, 'round')}<div class="grow"><b>${c.name}</b><small>${c.amt} SOL per salinan · ${c.n} transaksi</small></div><button class="btn ghost sm" data-d="${i}">Hentikan</button></div>`).join('')}</div>` : empty('Belum ada CopyTrade aktif')));
       $('#nw', sc).onclick = () => copySheet(TRADERS[rint(0, 5)]);

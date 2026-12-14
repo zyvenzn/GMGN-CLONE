@@ -445,3 +445,72 @@ html,body{font-size:15px}
 .cook-sum div{display:flex;justify-content:space-between;padding:9px 0;font-size:13px;border-bottom:1px solid var(--line)}.cook-sum div:last-child{border:0}.cook-sum span{color:var(--tx2)}
 .cook-bar{position:absolute;left:0;right:0;bottom:0;padding:12px 14px calc(14px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 35%)}
 #trenches #cookbtn,#cookbtn{color:var(--acc)}
+
+/* ===== v4: match reference density (360px mobile, compact type) ===== */
+html,body{font-size:13px}
+.tabs{gap:18px}.tabs button{font-size:15.5px;padding:10px 0 11px;font-weight:600;color:var(--tx3)}.tabs button.on{color:var(--tx)}
+.tabs.sm button{font-size:14px}.tabs.sm{gap:16px}.tabs .bar{height:2.5px;bottom:2px}
+.top{padding:10px 12px 4px;min-height:46px}.top h1{font-size:16px}
+.pill{height:28px;padding:0 10px;font-size:12px;gap:5px;background:#1b1c1f}
+.iconbtn{width:32px;height:32px}
+.chip{font-size:12px;padding:5px 11px}
+.nav{left:10px;right:10px;bottom:8px;height:56px;border-radius:30px;background:rgba(30,30,32,.86);padding:0 6px}
+.nav a{font-size:9.5px;gap:2px;height:44px;border-radius:24px;margin:0 1px}
+.nav a svg{width:22px;height:22px}.nav .orb{width:22px;height:22px}
+.pad-nav{padding-bottom:92px}
+.sheet{border-radius:20px 20px 0 0}.sheet-h{font-size:17px;padding:0 14px 10px}.sheet-b{padding:0 14px 6px}
+.radio{padding:14px 14px;font-size:14px;border-radius:12px}
+.btn{height:42px;font-size:14.5px}.btn.sm{height:28px;font-size:12px}
+.field{height:40px;font-size:14px}.lbl{font-size:12px}.rowset{padding:14px 14px;font-size:14px}
+.tb{padding:6px 12px 8px;gap:8px}
+/* Trenches card — compact like reference */
+.tcard{grid-template-columns:54px 1fr;column-gap:10px;row-gap:3px;padding:12px 12px 8px;min-height:118px}
+.tav{width:54px;height:54px;border-radius:9px;padding:0;border:1px solid var(--bd,#ff6a3d)}
+.tav .av{width:52px!important;height:52px!important;border-radius:8px;font-size:27px!important}
+.tav .cb{right:-4px;bottom:-4px;width:16px;height:16px}.tav .cb .chain{width:11px;height:11px;font-size:7px}
+.tm{gap:3px}
+.tm .sy{font-size:15px;font-weight:700}.tm .sy small{font-size:12.5px;margin-left:6px;font-weight:400}
+.tm .mcv,.tm .vv{font-size:10.5px}.tm .mcv b,.tm .vv b{font-size:13px}
+.tm .age{font-size:12px;min-width:26px}.cic{width:19px;height:15px}.cic svg{width:10px;height:10px}.tm .ics{gap:4px}
+.tm .r3{font-size:11px;gap:8px;color:#a3a5ab}.tm .r3 svg{width:11px;height:11px}
+.tcard .r4{grid-column:1/-1;padding-right:80px;min-height:26px;gap:9px;margin-top:0}
+.tg2{font-size:11px;gap:2px}.tg2 svg{width:11px;height:11px}.taxv{font-size:11px}
+.qbuy{right:12px;bottom:8px;height:27px;padding:0 11px;font-size:12px;gap:2px;background:#fff;color:#000}
+.trow{padding:10px 12px}.trow .nm{font-size:15px}.trow .sub{font-size:11px}.trow .col b{font-size:13px}.trow .col small{font-size:11px}
+.trow .av{width:48px!important;height:48px!important;font-size:24px!important}
+.rowh{font-size:11px;padding:8px 12px}
+.hero h2{font-size:22px}.hero p{font-size:12px}.insight{font-size:12px;padding:12px 14px}.insight b{font-size:14px}
+/* Token page */
+.tk-h{padding:10px 10px 2px;gap:8px}.tk-h .av{width:36px!important;height:36px!important;border-radius:10px}
+.tk-h .t b{font-size:15px}.tk-h .t small{font-size:11.5px}.tk-h .t div:last-child{font-size:10.5px}
+.mcrow .lb{font-size:11px}.mcrow .px{font-size:25px;letter-spacing:-.5px}.mcrow .px small{font-size:11px}
+.bpill{height:22px;padding:0 8px;gap:5px}.shield{height:22px}
+.ath{font-size:11px;margin-top:4px}.ath b{font-size:12px}
+.infos{font-size:12px;padding:8px 12px}.infos small{font-size:10.5px}.infos b{font-size:13px}
+.cbar{font-size:13px;padding:6px 12px;gap:12px}
+.chart{height:300px}.ind{font-size:12px;padding:8px 12px;gap:14px}
+.mini-tabs{gap:16px;padding:0 12px}
+.tpanel.col{padding:8px 12px 12px}
+.bigbs{gap:10px;align-items:center}.bigbs .btn{flex:1;height:44px;font-size:16px;border-radius:999px;font-weight:700}
+.btn.buy{background:#4ee07a;color:#03230f}.btn.sell{background:#ff6b95;color:#2a0210}
+.boltc{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;background:#0f2a1a;color:var(--up);box-shadow:inset 0 0 0 1.5px var(--up)}
+.stat{font-size:13px}.tbl{font-size:12px}.tbl th{font-size:11px}
+.bal b{font-size:32px}.bal small{font-size:12px}.acts .btn{height:38px;font-size:13px}
+.wcard,.wcard .wh{font-size:13px}.hrow{padding:10px 12px;font-size:14px}.hrow small{font-size:11px}
+.empty{padding:50px 0;font-size:12px}.sec{font-size:12px}
+/* Traders leaderboard */
+.lbhead{display:flex;align-items:center;gap:8px;padding:10px 12px}.lbhead .sp{flex:1}
+.seg2.sm{margin:0;padding:3px;border-radius:999px;background:#17181b}.seg2.sm button{flex:none;padding:6px 12px;font-size:12px;border-radius:999px;font-weight:600}
+.seg2.sm.pr button{padding:6px 9px}
+.lb{padding-bottom:20px}
+.lbr{display:flex;align-items:center;gap:10px;padding:8px 12px;position:relative}
+.lbr .rk{width:20px;text-align:center;font-size:12px;color:var(--tx2);flex:none}
+.lbr .rk.r1,.lbr .rk.r2,.lbr .rk.r3{width:20px;height:20px;border-radius:50%;display:inline-block}
+.lbr .rk.r1{background:radial-gradient(circle at 35% 30%,#ffe27a,#d9a21c)}.lbr .rk.r2{background:radial-gradient(circle at 35% 30%,#e8e8ee,#8f9098)}.lbr .rk.r3{background:radial-gradient(circle at 35% 30%,#ffb27a,#c06a1c)}
+.lbr .av{border-radius:10px!important;width:48px!important;height:48px!important;font-size:24px!important}
+.lbr .grow{min-width:0}.lbr .grow b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lbr .grow small{display:flex;align-items:center;gap:3px;font-size:11px;color:var(--tx2);margin-top:3px}
+.lbr .rt{text-align:right;flex:none}.lbr .rt b{display:block;font-size:13.5px;font-weight:600}
+.lbr .mini{display:inline-flex;align-items:center;gap:0;margin-top:5px;justify-content:flex-end}
+.lbr .mini i{width:14px;height:14px;border-radius:4px;background:linear-gradient(135deg,#6a7bff,#c04bff);margin-left:-3px;border:1px solid #000}
+.lbr .mini em{font-style:normal;font-size:9.5px;color:#a3a5ab;margin-left:3px;background:#222327;border-radius:7px;padding:0 4px}

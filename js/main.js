@@ -7,7 +7,7 @@ import * as token from './pages/token.js';
 import * as extra from './pages/extra.js';
 
 export const TABS = [
-  { k: 'temukan', l: 'Temukan', i: 'compass' }, { k: 'parit', l: 'Parit', i: 'cup' }, { k: 'lacak', l: 'Lacak', i: 'diamond' }, { k: 'trader', l: 'Trader', i: 'grid' }, { k: 'you', l: 'You', i: 'orb' },
+  { k: 'temukan', l: 'Discover', i: 'compass' }, { k: 'parit', l: 'Trenches', i: 'cup' }, { k: 'lacak', l: 'Track', i: 'diamond' }, { k: 'trader', l: 'Traders', i: 'grid' }, { k: 'you', l: 'Portfolio', i: 'orb' },
 ];
 const NAVI = {
   compass: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"><path d="M4 18l2-12 14-2-2 14z"/><path d="M9 14l1.5-5 5-.5-1.5 5z" fill="currentColor" stroke="none"/></svg>',

@@ -31,7 +31,7 @@ export function page({ id }) {
     </div>
     <div class="tpanel" id="tp"></div></div>`);
   $('#bk', el).onclick = () => back('#/parit');
-  const st = S.settings; let collapsed = false, manual = false; let interval = st.interval || '1s', sub = st.sub || 'VOL', ov = [...(st.indicators || ['EMA'])], tab = 'holders', mode = 'instan';
+  const st = S.settings; let collapsed = true, manual = true; let interval = st.interval || '1s', sub = st.sub || 'VOL', ov = [...(st.indicators || ['EMA'])], tab = 'holders', mode = 'instan';
   const ch = new Chart($('#cv', el));
   let marks = () => S.trades.filter((x) => x.tid === t.id).map((x) => ({ t: Math.floor(x.at / 1000), side: x.side }));
 
@@ -68,7 +68,7 @@ export function page({ id }) {
   }
 
   // lower tabs
-  const mt = tabs([{ k: 'holders', l: 'Pemegang' }, { k: 'act', l: 'Aktivitas' }, { k: 'traders', l: 'Trader' }, { k: 'orders', l: 'Pesanan' }, { k: 'mine', l: 'Kepemilikan' }, { k: 'dev', l: 'Dev Token' }, { k: 'liq', l: 'Liq' }, { k: 'pool', l: 'Informasi Kolam' }], tab, { cls: 'sm', onChange: (k) => { tab = k; drawTab(); } });
+  const mt = tabs([{ k: 'holders', l: 'Holders' }, { k: 'act', l: 'Activity' }, { k: 'traders', l: 'Trader' }, { k: 'orders', l: 'Order' }, { k: 'mine', l: 'Holding' }, { k: 'dev', l: 'Dev Token' }, { k: 'liq', l: 'Liq' }, { k: 'pool', l: 'Informasi Kolam' }], tab, { cls: 'sm', onChange: (k) => { tab = k; drawTab(); } });
   $('#mt', el).append(mt); mt.style.padding = '0';
   let holders = fakeHolders(t, 20), traders = fakeTraders(12), feedT = fakeTrades(t, 22);
   const drawTab = () => {
@@ -89,7 +89,7 @@ export function page({ id }) {
     const tp = $('#tp', el), pre = curPreset(), sp = curSellPreset(), p = S.positions[t.id];
     tp.classList.toggle('col', collapsed);
     if (collapsed) {
-      tp.innerHTML = '<div class="bigbs"><button class="btn buy" data-x="buy">Beli</button><button class="btn sell" data-x="sell">Jual</button></div>';
+      tp.innerHTML = `<div class="bigbs"><button class="btn buy" data-x="buy">Buy</button><button class="btn sell" data-x="sell">Sell</button><button class="boltc" data-x="buy" aria-label="Quick buy">${ico('bolt', 20)}</button></div>`;
       $$('[data-x]', tp).forEach((b) => (b.onclick = () => { collapsed = false; manual = true; drawPanel(); }));
       return;
     }
