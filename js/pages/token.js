@@ -1,4 +1,5 @@
 // token.js — token detail: chart, indicators, trading panel, info sheets
+import { openShare, openAlert, alertsOf } from './extra.js';
 import { S, M, save, on, candles, buy, sell, addOrder, cancelOrder, liqUsd, ageSec, change, priceUsd, short, fakeHolders, fakeTrades, fakeTraders, posValueSol, pnlSol, curPreset, curSellPreset, feesOf, rb58, rnd } from '../core.js';
 import { Chart, OVERLAYS, SUBS } from '../chart.js';
 import { $, $$, h, ico, usd, num, pct, price, sol, ageStr, cls, avatar, sheet, pickSheet, tabs, toast, empty, flash, esc, copy } from '../ui.js';
@@ -38,8 +39,9 @@ export function page({ id }) {
   const favOn = () => S.favs.includes(t.id);
   const paintFav = () => { $('#fav', el).style.color = favOn() ? 'var(--warn)' : ''; $('#fav svg', el).style.fill = favOn() ? 'currentColor' : 'none'; };
   $('#fav', el).onclick = () => { favOn() ? S.favs.splice(S.favs.indexOf(t.id), 1) : S.favs.push(t.id); save(); paintFav(); toast(favOn() ? 'Ditambahkan ke Favorit' : 'Dihapus dari Favorit'); };
-  $('#bell', el).onclick = (e) => { const b = e.currentTarget; b.dataset.on = b.dataset.on ? '' : '1'; b.style.color = b.dataset.on ? 'var(--acc)' : ''; toast(b.dataset.on ? 'Alert harga aktif' : 'Alert dimatikan'); };
-  $('#sh', el).onclick = () => copy(location.href); $('#ca', el).onclick = () => copy(t.ca);
+  const paintBell = () => { const b = $('#bell', el); b.style.color = alertsOf(t.id).some((a) => !a.done) ? 'var(--acc)' : ''; b.querySelector('svg').style.fill = alertsOf(t.id).some((a) => !a.done) ? 'currentColor' : 'none'; };
+  $('#bell', el).onclick = () => openAlert(t, paintBell); paintBell();
+  $('#sh', el).onclick = () => openShare({ token: t }); $('#ca', el).onclick = () => copy(t.ca);
   $('#info', el).onclick = () => infoSheet(t); $('#info2', el).onclick = () => infoSheet(t);
 
   // timeframe + indicators

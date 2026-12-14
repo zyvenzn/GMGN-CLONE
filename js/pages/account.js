@@ -3,6 +3,7 @@ import { S, M, save, on, holdings, positions, equitySol, pnlSol, totalPnlSol, po
 import { $, $$, h, ico, usd, num, pct, sol, ago, ageStr, cls, avatar, chainDot, sheet, pickSheet, confirmSheet, tabs, toast, toggle, bindToggles, empty, esc, copy } from '../ui.js';
 import { back, applyTheme } from '../main.js';
 import { openDeposit, goToken } from './feed.js';
+import { openShare } from './extra.js';
 
 const topbar = (title, right = '', fb = '#/you') => `<div class="top"><button class="iconbtn l" data-back aria-label="Kembali">${ico('back', 22)}</button><h1>${title}</h1><span class="r">${right}</span></div>`;
 function subPage(title, body, bind, { right = '', fb = '#/settings' } = {}) {
@@ -75,8 +76,8 @@ function swapSheet(done) {
 }
 function moreSheet(done) {
   const it = (ic, l, k) => `<button data-k="${k}"><span style="width:46px;height:46px;border-radius:14px;background:var(--s2);display:grid;place-items:center">${ico(ic, 22)}</span>${l}</button>`;
-  const s = sheet({ title: 'Lebih', body: `<div class="sec" style="padding:0 0 8px">Setoran & Penarikan</div><div class="more-grid">${it('arrowup', 'Tarik', 'wd')}${it('swap', 'Transfer', 'tr')}${it('wallet', 'Consolidate', 'co')}${it('menu', 'Distribute', 'di')}</div><div class="sec" style="padding:0 0 8px">Hadiah</div><div class="more-grid">${it('user', 'Undangan', 'rw')}${it('star', 'Poin', 'rw')}${it('doc', 'Tarik sewa', 'rw')}${it('gift', 'Creator Rewards', 'rw')}</div><div class="sec" style="padding:0 0 8px">Lainnya</div><div class="more-grid">${it('key', 'AI Key', 'na')}${it('wallet', 'GMGN Card', 'na')}</div>` });
-  s.qa('[data-k]').forEach((b) => (b.onclick = () => { s.close(); const k = b.dataset.k; if (k === 'wd') location.hash = '#/withdraw'; else if (k === 'rw') location.hash = '#/rewards'; else toast('Fitur ini tidak tersedia dalam simulasi'); }));
+  const s = sheet({ title: 'Lebih', body: `<div class="sec" style="padding:0 0 8px">Setoran & Penarikan</div><div class="more-grid">${it('arrowup', 'Tarik', 'wd')}${it('swap', 'Transfer', 'tr')}${it('wallet', 'Consolidate', 'co')}${it('menu', 'Distribute', 'di')}</div><div class="sec" style="padding:0 0 8px">Hadiah</div><div class="more-grid">${it('user', 'Undangan', 'rw')}${it('star', 'Poin', 'rw')}${it('doc', 'Tarik sewa', 'rw')}${it('gift', 'Creator Rewards', 'rw')}</div><div class="sec" style="padding:0 0 8px">Lainnya</div><div class="more-grid">${it('share', 'Bagikan PnL', 'sp')}${it('bolt', 'Cooking', 'ck')}${it('key', 'AI Key', 'na')}</div>` });
+  s.qa('[data-k]').forEach((b) => (b.onclick = () => { s.close(); const k = b.dataset.k; if (k === 'wd') location.hash = '#/withdraw'; else if (k === 'sp') openShare({ kind: 'pnl' }); else if (k === 'ck') location.hash = '#/cook'; else if (k === 'rw') location.hash = '#/rewards'; else toast('Fitur ini tidak tersedia dalam simulasi'); }));
 }
 export function withdraw() {
   let tk = 'SOL'; S.usdc ||= 0;

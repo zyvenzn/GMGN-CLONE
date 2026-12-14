@@ -68,7 +68,7 @@ export function discover() {
   const heroBox = h('<div></div>');
   const renderHero = () => {
     heroBox.innerHTML = S.deposited > 0 ? '' : `<div class="hero"><div class="vault"></div><h2>Setoran Pertama</h2><p>Setor dana untuk mulai trading</p><button class="btn lime wide" data-dep>Setor</button></div>
-    <div class="insight"><div><b>GMGN Insights Delivered!</b><span>View Today's Alpha!</span></div>${ico('doc', 26)}</div>`;
+    <div class="insight"><div><b>Insights terkirim!</b><span>Lihat alpha hari ini!</span></div>${ico('doc', 26)}</div>`;
     const d = $('[data-dep]', heroBox); if (d) d.onclick = () => openDeposit(() => { renderHero(); });
   };
   renderHero();
@@ -167,9 +167,10 @@ export function filterSheet(onApply) {
 // ---------------- Parit / Trenches ----------------
 export function trenches() {
   const el = h(`<div class="page"><div class="top" style="padding-bottom:0"><div style="flex:1" id="tt"></div><button class="iconbtn" id="srch">${ico('search', 20)}</button><button class="pill" id="chn">${chainDot()} ▾</button></div>
-  <div class="tb"><button class="iconbtn" aria-label="Tata letak">${ico('menu', 18)}</button><button class="pill" id="qa"><span class="bolt">${ico('bolt', 13)}</span><span id="qv">${S.settings.quick}</span> ≡</button><button class="pill" id="pre">${S.settings.preset} <span class="up">●</span> ▾</button><span class="sp"></span><button class="iconbtn" id="ps">${ico('pause', 18)}</button><button class="iconbtn" id="mu">${ico('bell', 18)}</button><button class="iconbtn" id="fl">${ico('filter', 18)}</button></div>
+  <div class="tb"><button class="iconbtn" aria-label="Tata letak">${ico('menu', 18)}</button><button class="pill" id="qa"><span class="bolt">${ico('bolt', 13)}</span><span id="qv">${S.settings.quick}</span> ≡</button><button class="pill" id="pre">${S.settings.preset} <span class="up">●</span> ▾</button><span class="sp"></span><button class="iconbtn" id="ps">${ico('pause', 18)}</button><button class="iconbtn" id="mu">${ico('bell', 18)}</button><button class="iconbtn" id="cookbtn" aria-label="Cooking">${ico('plus', 18)}</button><button class="iconbtn" id="fl">${ico('filter', 18)}</button></div>
   <div class="scroll pad-nav" id="lst"></div><button class="floatball" id="fb" aria-label="Posisi">${ico('wallet', 22)}<b id="fbn">0</b></button></div>`);
   let tab = S.settings.trenchTab || 'new', paused = false; const lst = $('#lst', el);
+  $('#cookbtn', el).onclick = () => { location.hash = '#/cook'; };
   const tt = tabs([{ k: 'new', l: 'Kreasi Baru' }, { k: 'soon', l: 'Sedang Selesai' }, { k: 'done', l: 'Selesai' }], tab, { onChange: (k) => { tab = k; S.settings.trenchTab = k; save(); lst.innerHTML = ''; lst.dataset.ready = ''; draw(); } });
   $('#tt', el).append(tt); tt.style.padding = '0'; tt.style.gap = '16px';
   const draw = () => { if (paused) return; const list = tokensByStage(tab).filter(passes).slice(0, 40); syncList(lst, list, tcardHtml, patchCard); if (!list.length) { if (!$('.empty', lst)) lst.innerHTML = empty('Tidak ada token yang cocok dengan penyaring'); } else $('.empty', lst)?.remove(); $('#fbn', el).textContent = holdings().length; $('#fb', el).style.display = S.settings.floatBall ? '' : 'none'; };

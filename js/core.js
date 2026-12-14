@@ -234,6 +234,12 @@ function processAutomation() {
 }
 
 let started = false;
+export function launchToken({ sym, name, emoji, platform, desc }) {
+  const t = makeToken({ mc: 3400, age: 1, held: { id: rb58(8), sym, name, emoji, hue: rint(0, 359), ca: rb58(40) + 'pump' } });
+  Object.assign(t, { platform, desc, mine: true, rug: false, trend: 0.004, holders: 1, buys: 0, sells: 0, txs: 0, volUsd: 0, buyUsd: 0, sellUsd: 0, devPct: 0, sniper: 0, bundler: 0, insider: 0, phish: 0, fresh: 0, pct10: 0, dev: (S.wallets[0] || {}).addr || t.dev });
+  emit('spawn', t); return t;
+}
+
 export function start() {
   if (started) return; started = true; seedMarket();
   let spawnIn = 4;
@@ -244,7 +250,7 @@ export function start() {
     // prune
     if (M.tokens.size > 70) {
       const keep = new Set(holdings().map((p) => p.id));
-      const old = [...M.tokens.values()].filter((t) => !keep.has(t.id) && stageOf(t) === 'new').sort((a, b) => a.created - b.created);
+      const old = [...M.tokens.values()].filter((t) => !keep.has(t.id) && !t.mine && stageOf(t) === 'new').sort((a, b) => a.created - b.created);
       old.slice(0, M.tokens.size - 62).forEach((t) => M.tokens.delete(t.id));
     }
     processAutomation();

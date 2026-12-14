@@ -4,6 +4,7 @@ import { $, h, ico, toast, usd } from './ui.js';
 import * as feed from './pages/feed.js';
 import * as account from './pages/account.js';
 import * as token from './pages/token.js';
+import * as extra from './pages/extra.js';
 
 export const TABS = [
   { k: 'temukan', l: 'Temukan', i: 'compass' }, { k: 'parit', l: 'Parit', i: 'cup' }, { k: 'lacak', l: 'Lacak', i: 'diamond' }, { k: 'trader', l: 'Trader', i: 'grid' }, { k: 'you', l: 'You', i: 'orb' },
@@ -49,6 +50,7 @@ function route() {
   else if (a === 'you') mount(account.profile, P, anim);
   else if (a === 'token') mount(token.page, { id: b }, anim);
   else if (a === 'settings') mount(account.settings, P, anim);
+  else if (a === 'cook') mount(extra.cook, P, anim);
   else if (a === 'rewards') mount(account.rewards, P, anim);
   else if (a === 'withdraw') mount(account.withdraw, P, anim);
   else location.hash = '#/temukan';
@@ -66,7 +68,7 @@ function boot() {
     if (e.kind === 'LIMIT') toast(e.ok ? `Order limit ${e.side === 'buy' ? 'beli' : 'jual'} ${e.t.sym} terisi` : `Order limit gagal: ${e.err}`, e.ok ? 'ok' : 'err');
     else toast(`${e.kind === 'TP' ? 'Take profit' : 'Stop loss'} ${e.t.sym} terpicu — +${e.sol.toFixed(3)} SOL`, e.kind === 'TP' ? 'ok' : 'err');
   });
-  feed.startCopyBots();
+  feed.startCopyBots(); extra.startAlerts();
   window.__gm = { S, M, usd };
 }
 boot();
