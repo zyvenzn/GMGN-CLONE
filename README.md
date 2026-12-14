@@ -24,3 +24,6 @@ Data tersimpan di `localStorage` (`gmgn-clone-sim-v1`).
 
 ## Catatan
 Terjemahan multi-bahasa belum diimplementasikan (UI Bahasa Indonesia). Pasar yang disimulasikan hanya Solana.
+
+## Brand
+Logo aplikasi ada di `assets/logo.svg` (versi vektor dari logo pixel-art ungu bermahkota). Logo token/market tidak diubah.
