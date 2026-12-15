@@ -15,17 +15,27 @@ function subPage(title, body, bind, { right = '', fb = '#/settings' } = {}) {
 export function profile() {
   const el = h(`<div class="page"><div class="scroll pad-nav" id="sc"></div></div>`); const sc = $('#sc', el);
   let wOpen = true, tab = 'hold', ptab = 'pnl', period = '7d', sort = 'pnl';
+  let ost = 'open', usdv = true;
+  const cityBanner = () => {
+    let r = 7; const rnd = () => ((r = (r * 16807) % 2147483647) / 2147483647); let out = '';
+    for (let i = 0; i < 17; i++) { const w = 22 + rnd() * 26, x = i * 22 + rnd() * 8 - 10, hh = 60 + rnd() * 120, y = 200 - hh; out += `<rect x="${x}" y="${y}" width="${w}" height="${hh}" fill="#0d0620" opacity=".92"/>`; for (let k = 0; k < 9; k++) if (rnd() > 0.55) out += `<rect x="${x + 3 + rnd() * (w - 8)}" y="${y + 6 + rnd() * (hh - 14)}" width="3" height="4" fill="${rnd() > 0.5 ? '#ffd27a' : '#ff7ad9'}" opacity=".85"/>`; }
+    const neon = [[30, 40, 14, 58, '#ff4fd8'], [120, 22, 12, 64, '#4fd2ff'], [210, 52, 16, 44, '#ffcf4f'], [290, 30, 13, 70, '#b06bff'], [340, 60, 10, 40, '#ff5a7a']].map(([x, y, w, hh, c]) => `<rect x="${x}" y="${y}" width="${w}" height="${hh}" rx="2" fill="${c}" opacity=".9" filter="url(#gl)"/>`).join('');
+    return `<svg viewBox="0 0 360 200" preserveAspectRatio="xMidYMax slice" aria-hidden="true"><defs><linearGradient id="sk" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b2fb8"/><stop offset=".55" stop-color="#b265e0"/><stop offset="1" stop-color="#e79adf"/></linearGradient><filter id="gl"><feGaussianBlur stdDeviation="2.2"/></filter></defs><rect width="360" height="200" fill="url(#sk)"/><rect y="110" width="360" height="90" fill="#2a0f55" opacity=".35" filter="url(#gl)"/>${neon}${out}</svg>`;
+  };
   const draw = () => {
-    const eq = equitySol(), pn = totalPnlSol(), invested = positions().reduce((a, p) => a + p.invested, 0), real = positions().reduce((a, p) => a + (p.sold - Math.max(0, p.invested - posValueSol(p) - 0) * 0), 0);
-    const unreal = holdings().reduce((a, p) => a + posValueSol(p) - (p.invested - p.sold), 0), wins = positions().filter((p) => pnlSol(p) > 0).length, tot = positions().filter((p) => p.sells > 0 || p.qty > 0).length;
+    const eq = equitySol(), pn = totalPnlSol(), wins = positions().filter((p) => pnlSol(p) > 0).length;
+    const pr = S.profile || {}; const trades = S.trades.length; const joined = new Date(S.createdAt || Date.now()); const jn = `${joined.getFullYear()}/${String(joined.getMonth() + 1).padStart(2, '0')}`;
+    const sells = S.trades.filter((x) => x.side === 'sell'); const avg = sells.length ? Math.round(sells.reduce((a, x) => a + (x.at - (S.positions[x.tid]?.openedAt || x.at)), 0) / sells.length / 60000) : 0;
     const w = S.wallets.find((x) => x.id === S.settings.wallet) || S.wallets[0];
-    sc.innerHTML = `<div class="banner"><div class="seg"><button data-pf>Profile</button><button class="on">Portfolio</button></div>
-      <div class="bal"><small>Total saldo ${ico('eye', 14)}</small><b>${usd(eq * M.solUsd)}</b><small>≡ ${sol(eq, 4)}</small></div></div>
-    <div class="acts"><button class="btn g" id="dep">${ico('arrowdown', 15)} Setor</button><button class="btn ghost" id="swp">${ico('swap', 15)} Swap</button><button class="btn ghost hot-b" id="rw">${ico('gift', 15)} Hadiah</button><button class="btn ghost" id="mr" style="padding:0 12px">${ico('more', 18)}</button></div>
-    <div class="wcard"><div class="wh"><button id="wsel" style="display:flex;gap:6px;align-items:center">${ico('wallet', 14)} ${esc(w.name)} ▾</button><span style="display:flex;gap:10px;align-items:center">≡ ${holdings().length} <button id="wt">${ico(wOpen ? 'up' : 'down', 16)}</button></span></div>
-    ${wOpen ? `<div class="hrow" style="padding:14px 0 6px">${avatar({ hue: 190, emoji: '🧑‍🚀' }, 44, 'round')}<div class="grow"><b>${short(w.addr, 4, 4)} ${ico('copy', 12)}</b><small>Pengikut 0 &nbsp;Renamed 0</small></div><button class="pill" style="color:var(--blue)" id="lx">${ico('x', 12)} Link X</button></div>
-    <div class="chips" style="padding:6px 0">${[['pnl', 'PnL'], ['ana', 'Analysis'], ['dist', 'Distribusi'], ['phi', 'Pemeriksa']].map(([k, l]) => `<button class="chip ${ptab === k ? 'on' : ''}" data-p="${k}">${l}</button>`).join('')}<button class="chip" id="per">${period} ▾</button></div>${ptabHtml(pn, unreal, wins, tot, invested)}` : ''}</div>
-    <div id="tabs"></div><div id="tc"></div>`;
+    sc.innerHTML = `<div class="pbanner">${cityBanner()}<div class="pbar"><button id="pst" aria-label="Pengaturan">${ico('gear', 22)}</button><span class="sp"></span><button data-go="act" aria-label="Riwayat">${ico('refresh', 22)}</button><button id="psh" aria-label="Bagikan">${ico('share', 22)}</button><button id="rw" aria-label="Hadiah">${ico('gift', 22)}</button></div></div>
+    <div class="pavw"><div class="pav"><img src="assets/logo.svg" alt="" width="88" height="88"><button class="ped" data-pf aria-label="Edit profil">${ico('edit', 14)}</button></div></div>
+    <div class="pinfo"><h2>${esc((pr.display || 'Trader').toUpperCase())}</h2><div class="hd">@${esc(pr.username || 'trader')}</div>
+      <div class="fl"><span><b>0</b> Following</span><span><b>0</b> Followers</span><button id="lx" class="xl">${ico('x', 13)} Link</button></div>
+      <div class="meta2"><span>${ico('refresh', 14)} ${avg >= 60 ? Math.floor(avg / 60) + 'h ' + (avg % 60) + 'm' : avg + 'm'} avg.hold</span><span>${ico('swap', 14)} ${trades} trades</span><span>${ico('doc', 14)} joined ${jn}</span></div></div>
+    <div class="psel"><button id="chn"><span class="solc"></span>Solana ▾</button><button id="wsel">${ico('wallet', 15)} ${S.wallets.indexOf(w) + 1}/${S.wallets.length} ▾</button></div>
+    <div class="ptot"><div><b>${usdv ? usd(eq * M.solUsd) : sol(eq, 3) + ' SOL'}</b><small class="${cls(pn)}">${pn < 0 ? '-' : pn > 0 ? '+' : ''}${usd(Math.abs(pn) * M.solUsd)}</small></div><button class="rbtn" id="cal" aria-label="Kalender">${ico('doc', 20)}</button></div>
+    <div class="bpw"><span class="dot">Buying Power</span><b>${S.sol * M.solUsd < 0.01 ? '<$0.01' : usd(S.sol * M.solUsd)}</b><button class="rbtn sm" id="dep" aria-label="Setor">${ico('plus', 18)}</button><button class="rbtn sm" id="mr" aria-label="Lainnya">${ico('more', 18)}</button></div>
+    <div id="tabs" class="ptabs"></div><div id="tc"></div>`;
     const tb = tabs([{ k: 'hold', l: 'Positions' }, { k: 'act', l: 'Trades' }, { k: 'hist', l: 'Order' }, { k: 'ord', l: 'Callouts' }], tab, { onChange: (k) => { tab = k; drawTab(); } }); $('#tabs', sc).append(tb); drawTab();
   };
   const ptabHtml = (pn, unreal, wins, tot, invested) => {
@@ -37,8 +47,8 @@ export function profile() {
   const drawTab = () => {
     const c = $('#tc', sc);
     if (tab === 'hold') {
-      const hs = holdings().sort((a, b) => (sort === 'pnl' ? pnlSol(b) - pnlSol(a) : sort === 'bal' ? posValueSol(b) - posValueSol(a) : b.lastAt - a.lastAt));
-      c.innerHTML = `<div class="tb" style="padding-top:12px"><button class="pill" id="srt">↓ Pengurutan ${sort === 'pnl' ? 'PnL' : sort === 'bal' ? 'Saldo' : 'Terakhir Aktif'} ▾</button><span class="sp"></span><button class="iconbtn">${ico('filter', 18)}</button></div><div class="rowh"><span>Token / Terakhir Aktif</span><span>Saldo / Dibeli</span><span>PnL</span></div>` + (hs.length ? `<div class="list">${hs.map((p) => { const v = posValueSol(p), pn = pnlSol(p); return `<div class="hrow" data-tk="${p.id}">${avatar(p, 42)}<div class="grow"><b>${esc(p.sym)}</b><small>${ago(p.lastAt || p.openedAt)}</small></div><div class="rt"><b>${usd(v * M.solUsd)}</b><small>${usd(p.invested * M.solUsd)}</small></div><div class="rt" style="width:90px"><b class="${cls(pn)}">${pn >= 0 ? '+' : ''}${usd(pn * M.solUsd)}</b><small class="${cls(pn)}">${pct(p.invested ? (pn / p.invested) * 100 : 0, 2)}</small></div></div>`; }).join('')}</div>` : empty('Belum ada kepemilikan — mulai trading di Parit'));
+      const hs = (ost === 'closed' ? positions().filter((p) => p.qty === 0 && p.sells > 0) : holdings()).sort((a, b) => (sort === 'pnl' ? pnlSol(b) - pnlSol(a) : sort === 'bal' ? posValueSol(b) - posValueSol(a) : b.lastAt - a.lastAt));
+      c.innerHTML = `<div class="pchips"><button class="pc ${ost === 'open' ? 'on' : ''}" data-os="open">Open</button><button class="pc ${ost === 'closed' ? 'on' : ''}" data-os="closed">Closed</button><button class="pc" id="srt">${sort === 'pnl' ? 'Unrealized' : sort === 'bal' ? 'Balance' : 'Last active'} ⇆</button><button class="pc" id="rcn">Recent ▾</button><button class="rbtn sm" id="usd" aria-label="Mata uang">$</button></div><div class="rowh"><span>Token / Last active</span><span>Balance / Bought</span><span>PnL</span></div>` + (hs.length ? `<div class="list">${hs.map((p) => { const v = posValueSol(p), pn = pnlSol(p); return `<div class="hrow" data-tk="${p.id}">${avatar(p, 42)}<div class="grow"><b>${esc(p.sym)}</b><small>${ago(p.lastAt || p.openedAt)}</small></div><div class="rt"><b>${usd(v * M.solUsd)}</b><small>${usd(p.invested * M.solUsd)}</small></div><div class="rt" style="width:90px"><b class="${cls(pn)}">${pn >= 0 ? '+' : ''}${usd(pn * M.solUsd)}</b><small class="${cls(pn)}">${pct(p.invested ? (pn / p.invested) * 100 : 0, 2)}</small></div></div>`; }).join('')}</div>` : `<div class="empty"><svg width="130" height="100" viewBox="0 0 130 100"><ellipse cx="65" cy="90" rx="38" ry="4" fill="#fff" opacity=".07"/><rect x="26" y="28" width="78" height="52" rx="10" fill="#34353a"/><rect x="26" y="22" width="60" height="16" rx="6" fill="#26272b"/><circle cx="88" cy="22" r="14" fill="#7dff2a"/><rect x="76" y="46" width="30" height="16" rx="8" fill="#e8e8ea"/><circle cx="84" cy="54" r="3" fill="#7dff2a"/><path d="M12 22v8M8 26h8" stroke="#7dff2a" stroke-width="1.6"/></svg><p>No Holdings</p></div>`);
       const sb = $('#srt', c); sb && (sb.onclick = () => pickSheet({ title: 'Urutkan', value: sort, options: [['last', 'Terakhir Aktif'], ['bal', 'Saldo'], ['pnl', 'PnL']].map(([v, l]) => ({ v, l })), onPick: (v) => { sort = v; drawTab(); } }));
     } else if (tab === 'act') c.innerHTML = S.trades.length ? `<div class="list">${S.trades.slice(0, 60).map((x) => `<div class="hrow" data-tk="${x.tid}">${avatar(x, 40)}<div class="grow"><b>${esc(x.sym)}</b><small>${ago(x.at)} lalu · MC ${usd(x.mc)}</small></div><div class="rt"><b class="${x.side === 'buy' ? 'up' : 'dn'}">${x.side === 'buy' ? 'Beli' : 'Jual'} ${sol(x.sol, 4)} SOL</b><small>${usd(x.usd)}</small></div></div>`).join('')}</div>` : empty();
     else if (tab === 'hist') { const cl = positions().filter((p) => p.qty === 0 && p.sells > 0); c.innerHTML = cl.length ? `<div class="list">${cl.map((p) => `<div class="hrow" data-tk="${p.id}">${avatar(p, 40)}<div class="grow"><b>${esc(p.sym)}</b><small>Dibeli ${sol(p.invested, 3)} · Dijual ${sol(p.sold, 3)} SOL</small></div><div class="rt"><b class="${cls(pnlSol(p))}">${pnlSol(p) >= 0 ? '+' : ''}${sol(pnlSol(p), 4)} SOL</b></div></div>`).join('')}</div>` : empty(); }
@@ -50,6 +60,13 @@ export function profile() {
     if (e.target.closest('[data-pf]')) return (location.hash = '#/settings/profile');
     if (e.target.closest('#dep')) return openDeposit(draw);
     if (e.target.closest('#swp')) return swapSheet(draw);
+    if (e.target.closest('#pst')) return (location.hash = '#/settings');
+    if (e.target.closest('#psh')) return openShare({ kind: 'pnl' });
+    if (e.target.closest('#chn')) return toast('Hanya Solana yang disimulasikan');
+    const g = e.target.closest('[data-go]'); if (g) { tab = g.dataset.go; return draw(); }
+    const os = e.target.closest('[data-os]'); if (os) { ost = os.dataset.os; return drawTab(); }
+    if (e.target.closest('#usd')) { usdv = !usdv; return draw(); }
+    if (e.target.closest('#rcn')) { sort = 'last'; return drawTab(); }
     if (e.target.closest('#rw')) return (location.hash = '#/rewards');
     if (e.target.closest('#mr')) return moreSheet(draw);
     if (e.target.closest('#wt')) { wOpen = !wOpen; return draw(); }
