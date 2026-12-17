@@ -86,7 +86,7 @@ export function discover() {
   const heroBox = h('<div></div>');
   const renderHero = () => {
     heroBox.innerHTML = S.trades.length ? '' : `<div class="hero"><div class="vault"></div><h2>Saldo Awal Siap</h2><p>${S.usdc.toFixed(2)} USDC simulasi sudah ada di akun Anda. Mulai trading sekarang.</p><button class="btn lime wide" data-dep>Lihat Saldo</button></div>
-    <div class="insight"><div><b>GMGN Insights Delivered!</b><span>View Today's Alpha!</span></div>${ico('doc', 26)}</div>`;
+    <div class="insight"><div><b>RIFT Insights</b><span>Ringkasan pasar simulasi hari ini</span></div>${ico('doc', 26)}</div>`;
     const d = $('[data-dep]', heroBox); if (d) d.onclick = () => openDeposit(() => { renderHero(); });
   };
   renderHero();

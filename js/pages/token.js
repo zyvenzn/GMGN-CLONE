@@ -179,7 +179,7 @@ export function page({ id }) {
     } finally { busy = false; $$('[data-b],[data-s],#go', el).forEach((b) => (b.disabled = false)); }
   }
   drawPanel(); drawTab(); paintFav();
-  $('#sc', el).addEventListener('scroll', () => { if (manual) return; const y = $('#sc', el).scrollTop, want = y > 260; if (want !== collapsed) { collapsed = want; drawPanel(); } }, { passive: true });
+  $('#sc', el).addEventListener('scroll', () => { if (manual) return; const y = $('#sc', el).scrollTop, want = collapsed ? y > 140 : y > 260; /* histeresis: tidak berkedip saat tinggi panel berubah */ if (want !== collapsed) { collapsed = want; drawPanel(); } }, { passive: true });
 
   // live paint
   let prevMc = t.mc; const mcEl = $('#mc', el);
