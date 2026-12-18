@@ -45,6 +45,8 @@ const waitState = (page, st, ms = 8000) => pollFor(async () => (await cvData(pag
 const balOf = async (email) => Number((await db.pool.query('select b.available::text a from rift_balances b join rift_accounts a on a.id=b.account_id join auth.users u on u.id=a.user_id where u.email=$1', [email])).rows[0].a);
 const nTrades = async (email) => Number((await db.pool.query('select count(*)::int n from rift_trades t join rift_accounts a on a.id=t.account_id join auth.users u on u.id=a.user_id where u.email=$1', [email])).rows[0].n);
 const closeSheet = async (page) => { await sleep(400); await page.evaluate(() => document.querySelector('.scrim')?.click()); await page.waitForSelector('.sheet-wrap', { state: 'detached', timeout: 5000 }); };
+// panel trading auto-lipat saat scroll (by design); ketuk ulang setelah membuka panel bila lipatan terjadi tepat sebelum klik
+const clickRetry = async (page, sel) => { for (let i = 0; ; i++) { await expand(page); try { await page.click(sel, { timeout: 4000 }); return; } catch (e) { if (i >= 5) throw e; } } };
 const expand = async (page) => { if (!(await page.locator('[data-b]').count())) await page.locator('[data-x]').first().click(); };
 const noOverflow = (page) => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1 && document.body.scrollWidth <= window.innerWidth + 1);
 const inView = (page, sel) => page.evaluate((sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return r.left >= -1 && r.right <= window.innerWidth + 1; }, sel);
@@ -63,10 +65,11 @@ for (const [w, h] of VIEWPORTS) {
     await page.click('#info2'); await page.waitForSelector('.sheet'); assert.ok(await inView(page, '.sheet'), 'sheet di luar layar'); await closeSheet(page);
     await page.waitForSelector('#cv'); await expand(page);
     const amt = Number(await page.evaluate(() => document.querySelector('[data-b]').dataset.b));
-    await page.click('[data-b]:first-child'); await pollFor(async () => (await nTrades(email)) === 1, 6000); assert.equal(await nTrades(email), 1);
+    await clickRetry(page, '[data-b]:first-child'); await pollFor(async () => (await nTrades(email)) === 1, 6000); assert.equal(await nTrades(email), 1);
     assert.ok(Math.abs((await balOf(email)) - (1000 - amt)) < 1e-9);
     await page.click('#mt button[data-k="act"]'); await page.click('[data-as="mine"]'); await pollFor(async () => (await page.locator('#tc tr').count()) === 2, 6000); assert.equal(await page.locator('#tc tr').count(), 2);
-    await expand(page); await page.click('.amts.s [data-s]:last-child'); await pollFor(async () => (await nTrades(email)) === 2, 6000);
+    await clickRetry(page, '.amts.s [data-s]:last-child'); await pollFor(async () => (await nTrades(email)) === 2, 6000);
+    assert.ok(!/^\d+$/.test(String(await page.evaluate(async () => (await import('/js/core.js')).S.settings.sub))), 'tombol jual % tidak boleh mengubah indikator sub-chart');
     const pos = (await db.pool.query('select p.qty::text q, p.realized_pnl::text r from rift_positions p join rift_accounts a on a.id=p.account_id join auth.users u on u.id=a.user_id where u.email=$1', [email])).rows[0];
     assert.equal(Number(pos.q), 0); assert.ok(Math.abs((await balOf(email)) - (1000 + Number(pos.r))) < 1e-6);
     assert.ok(await noOverflow(page)); assert.equal(page.errors.length, 0, page.errors.join('\n')); await ctx.close();

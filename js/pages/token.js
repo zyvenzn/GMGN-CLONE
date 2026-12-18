@@ -67,11 +67,11 @@ export function page({ id }) {
   const feed = createCandleFeed(t.n, { tf: interval, onChange: () => redraw() });
   drawTf(); drawInd();
   el.addEventListener('click', (e) => {
-    const i = e.target.closest('[data-i]'); if (i) { interval = i.dataset.i; st.interval = interval; save(); ch.view.off = 0; drawTf(); feed.setTf(interval); return; }
+    const i = e.target.closest('#tf [data-i]'); if (i) { interval = i.dataset.i; st.interval = interval; save(); ch.view.off = 0; drawTf(); feed.setTf(interval); return; }
     if (e.target.closest('#trd')) return toast('Penanda B/S di chart menunjukkan transaksi Anda');
     if (e.target.closest('#cfg')) return (location.hash = '#/settings/chart');
-    const o = e.target.closest('[data-o]'); if (o) { const k = o.dataset.o; ov.includes(k) ? ov.splice(ov.indexOf(k), 1) : ov.push(k); st.indicators = ov; save(); drawInd(); redraw(); return; }
-    const s = e.target.closest('[data-s]'); if (s) { sub = sub === s.dataset.s ? 'none' : s.dataset.s; st.sub = sub; save(); drawInd(); redraw(); }
+    const o = e.target.closest('#ind [data-o]'); if (o) { const k = o.dataset.o; ov.includes(k) ? ov.splice(ov.indexOf(k), 1) : ov.push(k); st.indicators = ov; save(); drawInd(); redraw(); return; }
+    const s = e.target.closest('#ind [data-s]'); if (s) { sub = sub === s.dataset.s ? 'none' : s.dataset.s; st.sub = sub; save(); drawInd(); redraw(); }
   });
   // lower tabs
   const mt = tabs([{ k: 'holders', l: 'Pemegang' }, { k: 'act', l: 'Aktivitas' }, { k: 'traders', l: 'Trader' }, { k: 'orders', l: 'Pesanan' }, { k: 'mine', l: 'Kepemilikan' }, { k: 'dev', l: 'Dev Token' }, { k: 'liq', l: 'Liq' }, { k: 'pool', l: 'Informasi Kolam' }], tab, { cls: 'sm', onChange: (k) => { tab = k; drawTab(); poll.refresh(); } });

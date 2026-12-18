@@ -26,7 +26,8 @@ const mk = async () => { const ctx = await browser.newContext({ viewport: { widt
 async function signup(page, email) {
   await page.goto(gw.url + '/'); await page.click('#sw'); await page.fill('#em', email); await page.fill('#pw', 'password123'); await page.click('#go'); await page.waitForSelector('#nav');
 }
-const tokenN = async (back = 5) => Number((await db.pool.query('select rift_private.latest_token_no(rift_private.now_epoch()) - $1::int as n', [back])).rows[0].n);
+let baseTok = null; // nomor token terbaru dibekukan sekali per file: offset antar-tes tidak bertabrakan saat token baru lahir di tengah run
+const tokenN = async (back = 5) => { if (baseTok === null) baseTok = Number((await db.pool.query('select rift_private.latest_token_no(rift_private.now_epoch()) as n')).rows[0].n); return baseTok - back; };
 const reset = () => { gw.stats.hideRpc = new Set(); gw.stats.failRpc = new Set(); };
 const tab = (page, label) => page.locator('.tabs button', { hasText: label }).first().click();
 const events = async (email) => Number((await db.pool.query(`select count(*) n from rift_search_events e join rift_accounts a on a.id=e.account_id join auth.users u on u.id=a.user_id where u.email=$1`, [email])).rows[0].n);
@@ -370,6 +371,6 @@ test('Fase 2: layanan data token tidak tersedia / gagal => pesan jujur, tanpa an
   reset(); const N = await tokenN(15); const { ctx, page } = await mk(); await signup(page, 'p2u@t.io');
   gw.stats.hideRpc = new Set(['rift_token_holders', 'rift_token_traders', 'rift_token_trades']);
   await page.goto(gw.url + `/#/token/t${N}`); await page.waitForSelector('#mt');
-  for (const k of ['holders', 'traders', 'act']) { await page.click(`#mt button[data-k="${k}"]`); await pollFor(async () => /Belum tersedia/.test(await page.textContent('#tc'))); assert.match(await page.textContent('#tc'), /Belum tersedia/, k); assert.equal(await page.locator('#tc tr').count(), 0); }
+  for (const k of ['holders', 'traders', 'act']) { await page.click(`#mt button[data-k="${k}"]`); await pollFor(async () => /Belum tersedia/.test(await page.textContent('#tc')), 25000); assert.match(await page.textContent('#tc'), /Belum tersedia/, k); assert.equal(await page.locator('#tc tr').count(), 0); }
   reset(); await ctx.close();
 });

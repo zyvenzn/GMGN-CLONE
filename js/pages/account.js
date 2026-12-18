@@ -4,6 +4,7 @@ import { $, $$, h, ico, usd, num, pct, amt, ago, ageStr, cls, avatar, chainDot, 
 import { back, applyTheme } from '../main.js';
 import { openDeposit, goToken } from './feed.js';
 import { signOut, user } from '../api.js';
+import { analyze, balanceSeries } from '../analytics.js';
 
 const topbar = (title, right = '', fb = '#/you') => `<div class="top"><button class="iconbtn l" data-back aria-label="Kembali">${ico('back', 22)}</button><h1>${title}</h1><span class="r">${right}</span></div>`;
 function subPage(title, body, bind, { right = '', fb = '#/settings' } = {}) {
@@ -16,25 +17,46 @@ const stateBanner = () => (sync.error ? `<div class="alert" style="margin:8px 14
   : !sync.loaded ? '<div class="alert" style="margin:8px 14px">Memuat saldo dari server…</div>' : '');
 export function profile() {
   const el = h(`<div class="page"><div class="scroll pad-nav" id="sc"></div></div>`); const sc = $('#sc', el);
-  let wOpen = true, tab = 'hold', ptab = 'pnl', period = '7d', sort = 'pnl';
-  const draw = () => {
-    const eq = equityUsdc(), pn = totalPnlUsdc(), invested = positions().reduce((a, p) => a + p.invested, 0), real = positions().reduce((a, p) => a + (p.sold - Math.max(0, p.invested - posValueUsdc(p) - 0) * 0), 0);
-    const unreal = holdings().reduce((a, p) => a + posValueUsdc(p) - (p.invested - p.sold), 0), wins = positions().filter((p) => pnlUsdc(p) > 0).length, tot = positions().filter((p) => p.sells > 0 || p.qty > 0).length;
-    const w = S.wallets.find((x) => x.id === S.settings.wallet) || S.wallets[0];
-    sc.innerHTML = `<div class="banner"><div class="seg"><button data-pf>Profile</button><button class="on">Portfolio</button></div>
-      <div class="bal"><small>Total saldo ${ico('eye', 14)}</small><b>${usd(eq)}</b><small>${amt(eq, 2)} USDC · simulasi · ${esc(user()?.email || '')}</small></div></div>${stateBanner()}
-    <div class="acts"><button class="btn g" id="dep">${ico('wallet', 15)} Saldo</button><button class="btn ghost" id="lo">${ico('x', 15)} Keluar</button><button class="btn ghost hot-b" id="rw">${ico('gift', 15)} Hadiah</button><button class="btn ghost" id="mr" style="padding:0 12px">${ico('more', 18)}</button></div>
-    <div class="wcard"><div class="wh"><button id="wsel" style="display:flex;gap:6px;align-items:center">${ico('wallet', 14)} ${esc(w.name)} ▾</button><span style="display:flex;gap:10px;align-items:center">≡ ${holdings().length} <button id="wt">${ico(wOpen ? 'up' : 'down', 16)}</button></span></div>
-    ${wOpen ? `<div class="hrow" style="padding:14px 0 6px">${avatar({ hue: 190, emoji: '🧑‍🚀' }, 44, 'round')}<div class="grow"><b>${short(w.addr, 4, 4)} ${ico('copy', 12)}</b><small>Pengikut 0 &nbsp;Renamed 0</small></div><button class="pill" style="color:var(--blue)" id="lx">${ico('x', 12)} Link X</button></div>
-    <div class="chips" style="padding:6px 0">${[['pnl', 'PnL'], ['ana', 'Analysis'], ['dist', 'Distribusi'], ['phi', 'Pemeriksa']].map(([k, l]) => `<button class="chip ${ptab === k ? 'on' : ''}" data-p="${k}">${l}</button>`).join('')}<button class="chip" id="per">${period} ▾</button></div>${ptabHtml(pn, unreal, wins, tot, invested)}` : ''}</div>
-    <div id="tabs"></div><div id="tc"></div>`;
-    const tb = tabs([{ k: 'hold', l: 'Kepemilikan' }, { k: 'act', l: 'Aktivitas' }, { k: 'hist', l: 'Riwayat' }, { k: 'ord', l: 'Pesanan' }], tab, { onChange: (k) => { tab = k; drawTab(); } }); $('#tabs', sc).append(tb); drawTab();
+  let top = 'bal', tab = 'hold', sort = 'pnl';
+  const usdF = (v) => (v < 0 ? '-' : '') + '$' + Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const dash = '<b>—</b>', fnum = (v, d = 2) => (v === null || v === undefined || Number.isNaN(v) ? dash : `<b>${v === Infinity ? '∞' : v.toFixed(d)}</b>`);
+  const fpct = (v, signed = false) => (v === null ? dash : `<b class="${signed ? cls(v) : ''}">${signed && v > 0 ? '+' : ''}${v.toFixed(1)}%</b>`);
+  const fusd = (v) => (v === null ? dash : `<b class="${cls(v)}">${v > 0 ? '+' : ''}${amt(v, 2)}</b>`);
+  const info = (t) => `<span class="ic-i" title="${esc(t)}">${ico('info', 14)}</span>`;
+  const row = (l, v, tip) => `<div class="kv"><span>${l}${tip ? ' ' + info(tip) : ''}</span>${v}</div>`;
+  const chart = () => {
+    if (!S.trades.length) return `<div class="chartbox empty"><span class="mut">Belum ada transaksi — grafik saldo muncul setelah trade pertama.</span></div>`;
+    const pts = balanceSeries(S.trades, S.usdc), vs = pts.map((x) => x.v), lo = Math.min(...vs), hi = Math.max(...vs), rg = hi - lo || 1, W = 340, H = 150;
+    const xy = pts.map((x, i) => `${(i / Math.max(1, pts.length - 1)) * W},${H - 12 - ((x.v - lo) / rg) * (H - 28)}`).join(' ');
+    return `<div class="chartbox"><div class="cb-h"><span>Saldo USDC setelah tiap transaksi</span><b>${amt(S.usdc, 2)}</b></div><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Grafik saldo"><polyline fill="none" stroke="var(--blue)" stroke-width="2" vector-effect="non-scaling-stroke" points="${xy}"/></svg><div class="cb-f"><span>${amt(lo, 2)}</span><span>${amt(hi, 2)}</span></div></div>`;
   };
-  const ptabHtml = (pn, unreal, wins, tot, invested) => {
-    if (ptab === 'pnl') return `<div class="stat"><span>Total PnL</span><b class="${cls(pn)}">${pn >= 0 ? '+' : ''}${amt(pn, 4)} USDC (${invested ? pct((pn / invested) * 100, 2) : '0.00%'})</b></div><div class="stat"><span>Keuntungan Belum Direalisasi</span><b>${amt(unreal, 4)} USDC</b></div><div class="stat"><span>Realized PnL</span><b>${amt(pn - unreal, 4)} USDC</b></div><div class="stat"><span>Tingkat Kemenangan</span><b>${tot ? Math.round((wins / tot) * 100) : 0}%</b></div><button class="btn ghost wide" id="cal" style="margin-top:8px">${ico('doc', 15)} Kalender Laba Rugi</button>`;
-    if (ptab === 'ana') return `<div class="stat"><span>${period} TXs</span><b>${S.trades.length} (<span class="up">${S.trades.filter((x) => x.side === 'buy').length}</span>/<span class="dn">${S.trades.filter((x) => x.side === 'sell').length}</span>)</b></div><div class="stat"><span>Total Biaya</span><b>${amt(positions().reduce((a, p) => a + p.fees, 0), 4)} USDC</b></div><div class="stat"><span>Vol</span><b>${usd(S.trades.reduce((a, x) => a + x.usd, 0))}</b></div>`;
-    if (ptab === 'dist') { const b = [0, 0, 0, 0, 0]; positions().forEach((p) => { const r = p.invested ? (pnlUsdc(p) / p.invested) * 100 : 0; b[r > 500 ? 0 : r > 200 ? 1 : r > 0 ? 2 : r > -50 ? 3 : 4]++; }); return ['>500%', '200% - 500%', '0% - 200%', '-50% - 0%', '< -50%'].map((l, i) => `<div class="stat"><span><span style="color:${i < 3 ? 'var(--up)' : 'var(--dn)'}">●</span> ${l}</span><b>${b[i]}</b></div>`).join(''); }
-    return `<div class="stat"><span>Daftar Hitam</span><b>--</b></div><div class="stat"><span>Tidak Dijual</span><b class="up">0</b></div><div class="stat"><span>Beli/Jual dalam 10 Detik</span><b>0</b></div>`;
+  const tblHead = (first) => `<div class="tr h"><span>${first}</span><span>TRADES</span><span>WR %</span><span>MED %</span><span>PNL</span></div>`;
+  const tblRows = (rows) => rows.map((r) => `<div class="tr"><span>${r.label}</span><span>${r.trades}</span><span>${r.wr === null ? '—' : r.wr.toFixed(0)}</span><span>${r.med === null ? '—' : r.med.toFixed(0)}</span><span class="${r.pnl === null ? '' : cls(r.pnl)}">${r.pnl === null ? '—' : amt(r.pnl, 2)}</span></div>`).join('');
+  const perf = () => {
+    const A = analyze(S.trades), e = A.edge, mx = Math.max(1, ...A.bins);
+    const note = S.trades.length >= 100 ? 'Berdasarkan 100 transaksi terakhir.' : `Berdasarkan ${S.trades.length} transaksi.`;
+    const hist = `<div class="hist">${A.bins.map((n, i) => `<i class="${i < 5 ? 'r' : 'g'}" style="height:${n ? Math.max(8, (n / mx) * 100) : 4}%;opacity:${n ? 1 : .35}"></i>`).join('')}</div><div class="hist-l"><span>&lt; -90%</span><span>0%</span><span>&gt; 1000%</span></div>`;
+    return `<div class="chips-row"><button class="chip on">USDC</button></div><div class="pcard"><div class="ph"><b>Edge Card</b></div>
+      ${row('Win Rate', fpct(e.winRate), 'Persentase transaksi jual yang menghasilkan laba.')}${row('Profit Factor', fnum(e.profitFactor), 'Total laba dibagi total rugi.')}
+      ${row('Payoff (med W / med L)', fnum(e.payoff), 'Median return transaksi menang dibagi median return transaksi kalah.')}${row('Value at Risk (95%)', fpct(e.var95, true), 'Return persentil ke-5 per transaksi jual. Perlu ≥10 transaksi jual.')}
+      ${row('CVaR 95 (tail mean)', fpct(e.cvar95, true), 'Rata-rata return pada ekor terburuk 5%. Perlu ≥10 transaksi jual.')}${row('Max Drawdown', e.maxDrawdown === null ? dash : `<b class="dn">${e.maxDrawdown > 0 ? '−' : ''}${amt(e.maxDrawdown, 2)} USDC</b>`, 'Penurunan terbesar dari puncak PnL terealisasi kumulatif.')}${hist}</div>
+      <div class="pcard"><div class="ph"><b>Hold-Time Alpha</b> ${info('Hasil transaksi jual berdasarkan lama menahan (FIFO).')}</div>${tblHead('HOLD')}${tblRows(A.hold)}</div>
+      <div class="pcard"><div class="ph"><b>Size Discipline</b> ${info('Hasil berdasarkan ukuran beli (USDC) pada lot yang dijual.')}</div>${tblHead('USDC IN')}${tblRows(A.size)}<div class="sep"></div>
+      ${row('Single buy', `<b>${A.sizing.single ? A.sizing.single + ' token' : '—'}</b>`)}${row('DCA (2+ buys)', `<b>${A.sizing.dca ? A.sizing.dca + ' token' : '—'}</b>`)}${row('Sizing consistency (CV)', fnum(A.sizing.cv))}</div>
+      <div class="pcard"><div class="ph"><b>Tilt &amp; Revenge Meter</b> ${info('Beli dalam 10 menit setelah jual rugi dianggap revenge trade.')}</div>
+      ${row('Revenge trades', `<b>${A.tilt.revenge}</b>`)}${row('Revenge win rate', fpct(A.tilt.revengeWR))}${row('Baseline win rate', fpct(A.tilt.baseWR))}
+      ${row('Longest win streak', `<b class="up">${A.tilt.bestWin}</b>`)}${row('Longest loss streak', `<b class="dn">${A.tilt.bestLoss}</b>`)}${row('Streakiness (runs Z)', fnum(A.tilt.z))}
+      ${row('Tilt sizing ratio', fnum(A.tilt.tiltRatio))}${row('Martingale tendency', fpct(A.tilt.martingale))}</div><p class="mut" style="font-size:12px;padding:4px 16px 0">${note} “—” = data belum cukup.</p>`;
+  };
+  const draw = () => {
+    const eq = equityUsdc(), hs = holdings(), unreal = hs.reduce((a, p) => a + posValueUsdc(p) - p.costBasis, 0);
+    const real = positions().reduce((a, p) => a + (p.realized || 0), 0);
+    sc.innerHTML = `${stateBanner()}${top === 'bal' ? chart() : ''}
+    <div class="ptabs"><button class="${top === 'bal' ? 'on' : ''}" data-top="bal">Balance</button><button class="${top === 'perf' ? 'on' : ''}" data-top="perf">Performance</button><span class="sp"></span><button class="iconbtn" id="cal" aria-label="Kalender laba rugi">${ico('doc', 20)}</button></div>
+    ${top === 'bal' ? `<div class="pcard tv"><small>Total Value</small><div class="big">${usdF(eq)}</div><small>Unrealized PNL</small><div class="big ${cls(unreal)}">${unreal > 0 ? '+' : ''}${usdF(unreal)}</div><small>Realized PNL</small><div class="big ${cls(real)}">${real > 0 ? '+' : ''}${usdF(real)}</div><small>Tradeable Balance</small><div class="big">${usdF(S.usdc)}</div><div class="bal acctline"><small><b>${amt(S.usdc, 2)} USDC</b> · simulasi · ${esc(user()?.email || '')}</small></div></div>
+    <div class="acts wrapacts"><button class="btn g" id="dep">${ico('wallet', 15)} Saldo</button><button class="btn ghost hot-b" id="rw">${ico('gift', 15)} Hadiah</button><button class="btn ghost" id="mr" style="padding:0 12px">${ico('more', 16)}</button><button class="btn ghost" id="lo">${ico('x', 15)} Keluar</button></div>
+    <div id="tabs" style="margin-top:10px"></div><div id="tc"></div>` : perf()}`;
+    if (top === 'bal') { const tb = tabs([{ k: 'hold', l: 'Kepemilikan' }, { k: 'act', l: 'Aktivitas' }, { k: 'hist', l: 'Riwayat' }, { k: 'ord', l: 'Pesanan' }], tab, { onChange: (k) => { tab = k; drawTab(); } }); $('#tabs', sc).appendChild(tb); drawTab(); }
   };
   const drawTab = () => {
     const c = $('#tc', sc);
@@ -49,18 +71,13 @@ export function profile() {
   };
   draw();
   sc.addEventListener('click', (e) => {
-    if (e.target.closest('[data-pf]')) return (location.hash = '#/settings/profile');
+    const tp = e.target.closest('[data-top]'); if (tp) { top = tp.dataset.top; return draw(); }
     if (e.target.closest('#dep')) return openDeposit(draw);
     if (e.target.closest('#lo')) return signOut().then(() => location.reload());
     if (e.target.closest('#rt')) return refreshPortfolio();
     if (e.target.closest('#rw')) return (location.hash = '#/rewards');
     if (e.target.closest('#mr')) return moreSheet(draw);
-    if (e.target.closest('#wt')) { wOpen = !wOpen; return draw(); }
-    if (e.target.closest('#wsel')) return pickSheet({ title: 'Pilih Dompet', right: '<span>Pengelola Dompet</span>', value: S.settings.wallet, options: S.wallets.map((w) => ({ v: w.id, l: `${w.name}${w.tag ? ' · ' + w.tag : ''}`, sub: short(w.addr) })), onPick: (v) => { S.settings.wallet = v; save(); draw(); }, closeLabel: 'Batal' });
-    if (e.target.closest('#lx')) return toast('Tautkan X tersedia di versi sungguhan');
     if (e.target.closest('#cal')) return calendarSheet();
-    if (e.target.closest('#per')) return pickSheet({ title: 'Periode', value: period, options: ['1d', '7d', '30d', 'Semua'].map((v) => ({ v, l: v })), onPick: (v) => { period = v; draw(); }, closeLabel: '' });
-    const p = e.target.closest('[data-p]'); if (p) { ptab = p.dataset.p; draw(); }
   });
   const off = on('tick', (n) => { if (n % 2 === 0 && !$('.sheet-wrap')) { const y = sc.scrollTop; draw(); sc.scrollTop = y; } });
   return { el, destroy: off };

@@ -492,3 +492,33 @@ html,body{background:#050609}
 .nav a.on,:root[data-theme=light] .nav a.on{background:none;color:var(--tx);border-radius:0}
 .acts .btn.g{background:var(--blue);color:#fff}
 #app.has-gh #srch{display:none}
+
+/* ===== Account / Portfolio (gaya Axiom) ===== */
+.chartbox{margin:12px 14px 0;border:1px solid var(--line);border-radius:var(--r);background:var(--s1);padding:12px 14px;min-height:200px;display:flex;flex-direction:column}
+.chartbox.empty{align-items:center;justify-content:center;text-align:center;font-size:13px}
+.chartbox .cb-h{display:flex;justify-content:space-between;color:var(--tx2);font-size:12.5px}.chartbox .cb-h b{color:var(--tx)}
+.chartbox svg{flex:1;width:100%;min-height:130px;margin:8px 0}
+.chartbox .cb-f{display:flex;justify-content:space-between;color:var(--tx3);font-size:11px}
+.ptabs{display:flex;align-items:center;gap:6px;padding:14px 12px 10px;border-bottom:1px solid var(--line);margin-bottom:12px}
+.ptabs .sp{flex:1}
+.ptabs>button:not(.iconbtn){padding:9px 16px;border-radius:999px;color:var(--tx2);font-weight:600;font-size:15px}
+.ptabs>button.on{background:var(--s3);color:var(--tx)}
+.pcard{margin:0 12px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--s1);padding:14px 16px}
+.pcard .ph{display:flex;align-items:center;gap:8px;font-size:17px;margin-bottom:10px}
+.ic-i{color:var(--tx3);display:inline-grid;place-items:center}
+.pcard.tv small{display:block;color:var(--tx2);font-size:14px}
+.pcard.tv .big{font-size:26px;font-weight:600;margin:4px 0 12px;font-variant-numeric:tabular-nums}
+.kv{display:flex;justify-content:space-between;align-items:center;padding:8px 0;font-size:15px}
+.kv>span{color:var(--tx)}.kv b{font-weight:500;font-variant-numeric:tabular-nums}
+.tr{display:grid;grid-template-columns:1.3fr 1fr 1fr 1fr 1.2fr;padding:9px 0;font-size:15px;font-variant-numeric:tabular-nums}
+.tr>span:not(:first-child){text-align:right}
+.tr.h{font-size:12px;letter-spacing:.06em;color:var(--tx3);text-transform:uppercase}
+.tr:not(.h)>span:first-child{color:var(--tx2)}
+.sep{height:1px;background:var(--line);margin:10px 0}
+.chips-row{display:flex;gap:8px;padding:0 12px 12px}
+.chips-row .chip.on{background:#1b2140;color:#8fa4ff}
+.hist{display:flex;align-items:flex-end;gap:5px;height:90px;margin-top:14px}
+.hist i{flex:1;border-radius:3px 3px 0 0;min-height:3px}.hist i.r{background:#a8344f}.hist i.g{background:#1a8a6c}
+.hist-l{display:flex;justify-content:space-between;color:var(--tx3);font-size:12px;margin-top:8px}
+.wrapacts{display:flex;flex-wrap:wrap;gap:8px;padding:4px 12px 0}.wrapacts .btn{flex:1 1 auto}
+.pcard .bal.acctline{position:static;margin-top:6px}.pcard .bal.acctline small{display:block;color:var(--tx2);font-size:12px}.pcard .bal.acctline b{display:inline;font-size:12px;letter-spacing:0;font-weight:600}
